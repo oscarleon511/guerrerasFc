@@ -28,6 +28,13 @@ const SPONSOR_MEDIA = path.join(DATA, "sponsor-media");
 const LOCATIONS_FILE = path.join(DATA, "locations.json");
 const TOURNAMENTS_FILE = path.join(DATA, "tournaments.json");
 const TEAM_MEDIA = path.join(DATA, "team-media");
+const HOME_PHOTOS_FILE = path.join(DATA, "home-photos.json");
+const PAGE_PHOTO_FILE = path.join(DATA, "page-photos.json");
+const PAGE_MEDIA = path.join(DATA, "page-media");
+const PAGE_PHOTO_SLOTS = {
+  inicio: ["hero", "welcome", "skills", "exposure"],
+  nosotras: ["family", "manager"]
+};
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const IDLE_MS = 30 * 60 * 1000;
 const LOCK_MS = 15 * 60 * 1000;
@@ -85,7 +92,7 @@ const ASSET = /^assets\/plantilla\/[a-z0-9-]+\.(jpg|jpeg|png|webp)$/i;
 const ID = /^[a-zA-Z0-9_-]{1,40}$/;
 const PHOTO_NAME = /^[a-f0-9]{16}\.(jpg|png|webp)$/;
 const VIDEO_NAME = /^[a-f0-9]{16}\.(mp4|webm)$/;
-const STATUSES = ["active", "suspended", "pending", "late"];
+const STATUSES = ["active", "paymentApproval", "fullRide", "suspended", "pending", "late"];
 
 const sessions = new Map();
 const loginAttempts = new Map();
@@ -465,6 +472,82 @@ function playerPhotoDir(id) {
   const relative = path.relative(PHOTO_DIR, dir);
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return null;
   return dir;
+}
+
+function blankPagePhotos(page) {
+  const photos = {};
+  PAGE_PHOTO_SLOTS[page].forEach(function (slot) { photos[slot] = ""; });
+  return photos;
+}
+
+function readAllPagePhotos() {
+  const all = {};
+  Object.keys(PAGE_PHOTO_SLOTS).forEach(function (page) { all[page] = blankPagePhotos(page); });
+  let raw = null;
+  if (fs.existsSync(PAGE_PHOTO_FILE)) {
+    try { raw = JSON.parse(fs.readFileSync(PAGE_PHOTO_FILE, "utf8")); } catch (error) { raw = null; }
+  }
+  if (!raw && fs.existsSync(HOME_PHOTOS_FILE)) {
+    try {
+      const old = JSON.parse(fs.readFileSync(HOME_PHOTOS_FILE, "utf8"));
+      if (old && typeof old === "object") raw = { inicio: old };
+    } catch (error) { raw = null; }
+  }
+  if (!raw || typeof raw !== "object") return all;
+  Object.keys(PAGE_PHOTO_SLOTS).forEach(function (page) {
+    const source = raw[page] && typeof raw[page] === "object" ? raw[page] : {};
+    PAGE_PHOTO_SLOTS[page].forEach(function (slot) {
+      const file = typeof source[slot] === "string" ? source[slot] : "";
+      all[page][slot] = PHOTO_NAME.test(file) ? file : "";
+    });
+  });
+  return all;
+}
+
+function readPagePhotos(page) {
+  if (!PAGE_PHOTO_SLOTS[page]) return {};
+  return readAllPagePhotos()[page];
+}
+
+function pageMediaFile(page, slot, file) {
+  if (!PAGE_PHOTO_SLOTS[page] || PAGE_PHOTO_SLOTS[page].indexOf(slot) === -1 || !PHOTO_NAME.test(file)) return null;
+  const dir = path.resolve(PAGE_MEDIA, page, slot);
+  const full = path.resolve(dir, file);
+  if (path.relative(dir, full) !== file) return null;
+  return full;
+}
+
+function savePagePhoto(page, slot, buffer, kind) {
+  const dir = path.join(PAGE_MEDIA, page, slot);
+  fs.mkdirSync(dir, { recursive: true });
+  const filename = crypto.randomBytes(8).toString("hex") + "." + kind;
+  fs.writeFileSync(path.join(dir, filename), buffer);
+  const all = readAllPagePhotos();
+  const previous = all[page][slot];
+  all[page][slot] = filename;
+  writeJson(PAGE_PHOTO_FILE, all);
+  if (previous && previous !== filename) {
+    const old = pageMediaFile(page, slot, previous);
+    if (old && fs.existsSync(old)) fs.unlinkSync(old);
+  }
+  return all[page];
+}
+
+function clearPagePhoto(page, slot) {
+  const all = readAllPagePhotos();
+  const previous = all[page][slot];
+  all[page][slot] = "";
+  writeJson(PAGE_PHOTO_FILE, all);
+  if (previous) {
+    const old = pageMediaFile(page, slot, previous);
+    if (old && fs.existsSync(old)) fs.unlinkSync(old);
+  }
+  return all[page];
+}
+
+function photoPageName(value) {
+  const page = cleanText(value || "inicio", 20);
+  return PAGE_PHOTO_SLOTS[page] ? page : "";
 }
 
 function imageKind(buffer) {
@@ -890,10 +973,24 @@ function importDuplicates(current, incoming) {
   return duplicates;
 }
 
+function cleanRating(value) {
+  if (value === "" || value == null) return "";
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < 0 || number > 99) return null;
+  return number;
+}
+
+function isGoalkeeperPosition(position) {
+  const text = cleanText(position, 40).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return text === "arquera" || text === "goalkeeper";
+}
+
 function validRoster(list) {
   if (!Array.isArray(list) || list.length > 500) return null;
   const ids = new Set();
   const players = [];
+  const ratingKeys = ["pac", "sho", "pas", "dri", "def", "phy", "gk", "gkPositioning", "gkReflexes", "gkDiving", "gkHandling", "gkKicking", "gkSpeed"];
+  const gkKeys = ["gkPositioning", "gkReflexes", "gkDiving", "gkHandling", "gkKicking", "gkSpeed"];
   for (const item of list) {
     if (!item || typeof item !== "object") return null;
     let id = cleanText(item.id, 40);
@@ -907,12 +1004,26 @@ function validRoster(list) {
       if (!Number.isInteger(number) || number < 1 || number > 120) return null;
       age = number;
     }
+    const position = cleanText(item.position, 40);
+    const ratings = {};
+    for (const key of ratingKeys) {
+      const rating = cleanRating(item[key]);
+      if (rating === null) return null;
+      ratings[key] = rating;
+    }
+    if (!isGoalkeeperPosition(position)) {
+      gkKeys.forEach(function (key) { ratings[key] = ""; });
+    }
     ids.add(id);
     players.push({
       id: id,
       name: name,
       nickname: cleanText(item.nickname, 40),
-      position: cleanText(item.position, 40),
+      shirtNumber: cleanText(item.shirtNumber, 10),
+      shirtSize: cleanText(item.shirtSize, 10),
+      shortSize: cleanText(item.shortSize, 10),
+      shoeSize: cleanText(item.shoeSize, 10),
+      position: position,
       age: age,
       country: cleanText(item.country, 60),
       city: cleanText(item.city, 80),
@@ -925,6 +1036,19 @@ function validRoster(list) {
       addedOn: cleanDate(item.addedOn),
       paymentDue: cleanDate(item.paymentDue),
       paidOn: cleanDate(item.paidOn),
+      pac: ratings.pac,
+      sho: ratings.sho,
+      pas: ratings.pas,
+      dri: ratings.dri,
+      def: ratings.def,
+      phy: ratings.phy,
+      gk: ratings.gk,
+      gkPositioning: ratings.gkPositioning,
+      gkReflexes: ratings.gkReflexes,
+      gkDiving: ratings.gkDiving,
+      gkHandling: ratings.gkHandling,
+      gkKicking: ratings.gkKicking,
+      gkSpeed: ratings.gkSpeed,
       notes: cleanNotes(item.notes),
       photos: cleanPhotos(item.photos)
     });
@@ -1576,6 +1700,20 @@ async function handleApi(req, res, pathname) {
     if (!full || !fs.existsSync(full) || !fs.statSync(full).isFile()) return sendJson(res, 404, { error: "No encontrada." });
     return sendMedia(req, res, full, mediaType(file), "public, max-age=3600");
   }
+  if (req.method === "GET" && (pathname === "/api/home-photos" || pathname === "/api/nosotras-photos")) {
+    const page = pathname === "/api/nosotras-photos" ? "nosotras" : "inicio";
+    return sendJson(res, 200, { photos: readPagePhotos(page) });
+  }
+  if ((req.method === "GET" || req.method === "HEAD") && (pathname === "/api/home-photos/media" || pathname === "/api/nosotras-photos/media")) {
+    const query = new URL(req.url, "http://127.0.0.1").searchParams;
+    const page = pathname === "/api/nosotras-photos/media" ? "nosotras" : "inicio";
+    const slot = cleanText(query.get("slot"), 20);
+    const file = cleanText(query.get("file"), 24);
+    const photos = readPagePhotos(page);
+    const full = photos[slot] === file ? pageMediaFile(page, slot, file) : null;
+    if (!full || !fs.existsSync(full) || !fs.statSync(full).isFile()) return sendJson(res, 404, { error: "No encontrada." });
+    return sendMedia(req, res, full, mediaType(file), "public, max-age=3600");
+  }
   if (req.method === "GET" && pathname === "/api/locations") {
     return sendJson(res, 200, { locations: storedLocations() });
   }
@@ -1731,6 +1869,32 @@ async function handleApi(req, res, pathname) {
     if (!full) return sendJson(res, 400, { error: "No se pudo quitar la foto." });
     if (fs.existsSync(full) && fs.statSync(full).isFile()) fs.unlinkSync(full);
     return sendJson(res, 200, { ok: true });
+  }
+  if (req.method === "GET" && pathname === "/api/admin/home-photos") {
+    const page = photoPageName(new URL(req.url, "http://127.0.0.1").searchParams.get("page"));
+    if (!page) return sendJson(res, 400, { error: "Elige una página." });
+    return sendJson(res, 200, { photos: readPagePhotos(page) });
+  }
+  if (req.method === "POST" && pathname === "/api/admin/home-photos") {
+    const body = await readBody(req, 5000000);
+    const page = photoPageName(body.page);
+    const slot = cleanText(body.slot, 20);
+    if (!page || PAGE_PHOTO_SLOTS[page].indexOf(slot) === -1) return sendJson(res, 400, { error: "Elige una foto de la página." });
+    const raw = String(body.data || "").replace(/\s/g, "");
+    const base64 = raw.indexOf(",") >= 0 ? raw.split(",").pop() : raw;
+    if (!/^[A-Za-z0-9+/=]+$/.test(base64)) return sendJson(res, 400, { error: "La foto no se pudo leer." });
+    const buffer = Buffer.from(base64, "base64");
+    if (buffer.length < 32 || buffer.length > 2500000) return sendJson(res, 400, { error: "La foto debe pesar menos de 2.5 MB." });
+    const kind = imageKind(buffer);
+    if (!kind) return sendJson(res, 400, { error: "La foto debe ser JPG, PNG o WebP." });
+    return sendJson(res, 200, { photos: savePagePhoto(page, slot, buffer, kind) });
+  }
+  if (req.method === "POST" && pathname === "/api/admin/home-photos/reset") {
+    const body = await readBody(req);
+    const page = photoPageName(body.page);
+    const slot = cleanText(body.slot, 20);
+    if (!page || PAGE_PHOTO_SLOTS[page].indexOf(slot) === -1) return sendJson(res, 400, { error: "Elige una foto de la página." });
+    return sendJson(res, 200, { photos: clearPagePhoto(page, slot) });
   }
   if (req.method === "GET" && pathname === "/api/admin/tournaments") return sendJson(res, 200, withKnockout(storedCup()));
   if (req.method === "PUT" && pathname === "/api/admin/tournaments") {

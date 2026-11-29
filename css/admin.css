@@ -916,9 +916,14 @@ dialog:not([open]) { display: none; }
 
 .roster-check input { width: 1.05rem; height: 1.05rem; accent-color: var(--teal-ink); }
 
+.roster-grid tr.is-full-ride td { background: #e7f6ea; }
+
 .roster-grid tr.is-selected td { background: var(--ice); }
 
-.roster-grid tr.is-selected td.is-duplicate { background: #f8d0d0; }
+.roster-grid tr.is-full-ride.is-selected td { background: #d7efdd; }
+
+.roster-grid tr.is-selected td.is-duplicate,
+.roster-grid tr.is-full-ride td.is-duplicate { background: #f8d0d0; }
 
 .roster-board {
   display: flex;
@@ -1249,6 +1254,16 @@ input[type="date"].roster-filter { min-width: 9.5rem; accent-color: var(--teal-i
   font-weight: 500;
 }
 
+.roster-grid th.is-rating,
+.roster-grid td .roster-cell[type="number"] {
+  min-width: 4.5rem;
+}
+
+.roster-muted {
+  color: var(--slate);
+  opacity: 0.55;
+}
+
 .btn-danger { background: #9f2d2d; border-color: #9f2d2d; color: var(--white); }
 
 .btn-danger:hover { background: #7d2222; border-color: #7d2222; color: var(--white); }
@@ -1270,7 +1285,9 @@ td.roster-actions { display: flex; gap: 0.35rem; }
     background: var(--foam);
   }
 
+  .roster-grid tr.is-full-ride td.roster-actions { background: #e7f6ea; }
   .roster-grid tr.is-selected td.roster-actions { background: var(--ice); }
+  .roster-grid tr.is-full-ride.is-selected td.roster-actions { background: #d7efdd; }
 }
 
 .roster-actions .btn { min-height: 2.2rem; padding: 0 0.7rem; font-size: 0.88rem; }
@@ -1285,6 +1302,10 @@ td.roster-actions { display: flex; gap: 0.35rem; }
 }
 
 .status-active { background: var(--ice); color: var(--teal-ink); }
+
+.status-paymentApproval { background: #f8d0d0; color: #6d1c1c; }
+
+.status-fullRide { background: #d7efdd; color: #1f6b3a; }
 
 .status-late { background: #f8e3c4; color: #7a4b00; }
 
@@ -1321,6 +1342,26 @@ dialog.player-info-dialog {
 }
 
 .player-info-dialog form { margin: 0; }
+
+.player-info-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.2rem;
+}
+
+.player-info-heading h2 {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.player-info-heading .status-pill {
+  flex: 0 0 auto;
+  font-size: 0.82rem;
+  padding: 0.22rem 0.65rem;
+}
 
 .player-info-scroll {
   max-height: calc(100vh - 16rem);
@@ -2307,6 +2348,94 @@ dialog.event-photo-dialog {
 }
 
 .admin-laptop-only { display: none; }
+
+.home-photos { margin-top: 1rem; }
+
+.home-photos h2 { margin: 0 0 0.35rem; color: var(--teal-ink); }
+
+.home-photo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.home-photo-card {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--white);
+}
+
+.home-photo-card h3 { margin: 0; color: var(--teal-ink); }
+
+.home-photo-card p { margin: 0.35rem 0 0; }
+
+.home-photo-flag {
+  color: var(--teal-ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.home-photo-drop {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1.5px dashed var(--mist);
+  border-radius: 0.9rem;
+  background: var(--foam);
+  text-align: center;
+}
+
+.home-photo-drop.is-over { border-color: var(--teal-ink); background: var(--ice); }
+
+.home-photo-drop .field-hint { margin: 0.3rem 0 0.75rem; }
+
+.home-photo-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 0.75rem;
+  overflow: hidden;
+  border-radius: 0.7rem;
+  background: #101412;
+}
+
+.home-photo-frame.is-hero { width: 100%; aspect-ratio: 1600 / 848; }
+
+.home-photo-frame.is-welcome { height: 16rem; aspect-ratio: 271 / 541; }
+
+.home-photo-frame.is-skills { height: 16rem; aspect-ratio: 459 / 701; }
+
+.home-photo-frame.is-exposure { height: 16rem; aspect-ratio: 261 / 635; }
+
+.home-photo-frame.is-family { height: 16rem; aspect-ratio: 255 / 577; }
+
+.home-photo-frame.is-manager { height: 16rem; aspect-ratio: 509 / 553; }
+
+.home-photo-frame img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+}
+
+.home-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+#home-photo-canvas {
+  display: block;
+  max-width: 100%;
+  border-radius: 0.75rem;
+  background: #101412;
+  cursor: grab;
+  touch-action: none;
+}
+
+#home-photo-canvas:active { cursor: grabbing; }
 
 @media (max-width: 1199px) {
   .admin-body { height: auto; overflow: auto; }

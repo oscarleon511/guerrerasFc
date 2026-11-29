@@ -137,10 +137,33 @@
     applyMenu();
   });
   applyMenu();
-  var positions = ["Arquera", "Defensora", "Mediocampista", "Delantera"];
+  var positions = [
+    "Arquera",
+    "Lateral derecha",
+    "Lateral izquierda",
+    "Defensa central",
+    "Mediocampista defensiva",
+    "Mediocampista derecha",
+    "Mediocampista central",
+    "Delantera",
+    "Mediocampista ofensiva",
+    "Mediocampista izquierda",
+    "Extrema derecha",
+    "Extrema izquierda"
+  ];
   var sedes = ["Guerreras Sur 1", "Guerreras Sur 2", "Guerreras Norte", "Guerreras Ciudad del Cample", "N/A"];
   var categories = ["A", "B", "C"];
   var extras = ["All Stars", "Futbol 11", "La Seleccion", "All Stars + Futbol 11", "All Stars + Futbol 11 + Seleccion", "All Stars + Seleccion", "Futbol 11 + Seleccion", "No aplica"];
+  var attrHints = {
+    pac: "PAC (Pace) – Combines Acceleration and Sprint Speed. Acceleration (burst from a standstill) is usually more impactful in tight spaces, while sprint speed matters for chasing long balls",
+    sho: "SHO (Shooting) – Includes Finishing, Long Shots, Penalties, Positioning, Shot Power, and Volleys. Finishing and positioning are key for one-on-ones",
+    pas: "PAS (Passing) – Covers Crossing, Curve, Free Kicks, Long Passing, Short Passing, and Vision. Vision and short passing are the most influential for creating chances",
+    dri: "DRI (Dribbling) – Made up of Agility, Balance, Reactions, Ball Control, Dribbling, and Composure. Reactions and composure are the most important for maintaining possession under pressure",
+    def: "DEF (Defending) – Includes Defensive Awareness, Heading, Interceptions, Standing Tackle, and Sliding Tackle. Defensive awareness is the biggest factor for top defenders",
+    phy: "PHY (Physicality) – Comprises Aggression, Jumping, Stamina, and Strength. Stamina is the main driver of 90-minute performance"
+  };
+  var ratingKeys = ["pac", "sho", "pas", "dri", "def", "phy", "gk", "gkPositioning", "gkReflexes", "gkDiving", "gkHandling", "gkKicking", "gkSpeed"];
+  var gkKeys = ["gkPositioning", "gkReflexes", "gkDiving", "gkHandling", "gkKicking", "gkSpeed"];
   var squadSheets = [
     { id: "cat-a", label: "A", group: "category", match: "A" },
     { id: "cat-b", label: "B", group: "category", match: "B" },
@@ -154,6 +177,10 @@
   var columns = [
     ["name", "Nombre Completo"],
     ["nickname", "Apodo"],
+    ["shirtNumber", "Número de camiseta"],
+    ["shirtSize", "Talla de camiseta"],
+    ["shortSize", "Talla de short"],
+    ["shoeSize", "Talla de zapato"],
     ["position", "Posición"],
     ["age", "Edad"],
     ["country", "Pais de Nacimiento"],
@@ -166,11 +193,26 @@
     ["status", "Estado"],
     ["addedOn", "Agregada el"],
     ["paymentDue", "Vencimiento"],
+    ["pac", "PAC"],
+    ["sho", "SHO"],
+    ["pas", "PAS"],
+    ["dri", "DRI"],
+    ["def", "DEF"],
+    ["phy", "PHY"],
+    ["gk", "GK"],
+    ["gkPositioning", "Posicionamiento"],
+    ["gkReflexes", "Reflejos"],
+    ["gkDiving", "Estirada"],
+    ["gkHandling", "Manejo"],
+    ["gkKicking", "Saque"],
+    ["gkSpeed", "Velocidad"],
     ["notes", "Notas"],
     ["photos", "Fotos"]
   ];
   var statuses = [
     { id: "active", label: "Activa", hint: "Sin atrasos en el pago y actualmente activa." },
+    { id: "paymentApproval", label: "Aprobación de pago", hint: "La jugadora envió el pago y espera la aprobación del administrador para pasar a Activa." },
+    { id: "fullRide", label: "Full ride", hint: "Guerreras cubre por completo la mensualidad de la jugadora." },
     { id: "suspended", label: "Suspendida", hint: "Medida disciplinaria del equipo, en cualquier sede." },
     { id: "pending", label: "Pendiente", hint: "Pendiente de revisión del entrenador principal para asignarla a una sede." },
     { id: "late", label: "Activa (tarde)", hint: "Atrasada en el pago de la mensualidad." }
@@ -1065,6 +1107,75 @@
     }).join("");
   }
 
+  function isGoalkeeper(position) {
+    return foldText(position) === "arquera" || foldText(position) === "goalkeeper";
+  }
+
+  function columnHint(key) {
+    return attrHints[key] || "";
+  }
+
+  function ratingError(value, label) {
+    if (value === "" || value == null) return "";
+    var number = Number(value);
+    if (!Number.isInteger(number) || number < 0 || number > 99) {
+      return (label || "El atributo") + " debe ser un número entre 0 y 99.";
+    }
+    return "";
+  }
+
+  function cleanPlayerRatings(target) {
+    ratingKeys.forEach(function (key) {
+      var raw = target[key];
+      if (raw === "" || raw == null) {
+        target[key] = "";
+        return;
+      }
+      var number = Number(raw);
+      target[key] = Number.isInteger(number) && number >= 0 && number <= 99 ? number : "";
+    });
+    if (!isGoalkeeper(target.position)) {
+      gkKeys.forEach(function (key) { target[key] = ""; });
+    }
+  }
+
+  function syncGoalkeeperFields(root) {
+    if (!root) return;
+    var position = root.querySelector("[name=\"position\"], [data-field=\"position\"]");
+    var show = position ? isGoalkeeper(position.value) : false;
+    root.querySelectorAll("[data-gk-only]").forEach(function (node) {
+      node.hidden = !show;
+      if (!show) {
+        node.querySelectorAll("input, select, textarea").forEach(function (field) {
+          field.value = "";
+        });
+      }
+    });
+  }
+
+  function refreshGoalkeeperEditors(row) {
+    if (!row) return;
+    var position = row.querySelector("[data-field=\"position\"]");
+    var show = position ? isGoalkeeper(position.value) : false;
+    gkKeys.forEach(function (key) {
+      var input = row.querySelector("[data-field=\"" + key + "\"]");
+      var cell = input && input.closest("td");
+      if (!cell) return;
+      if (show) {
+        var current = input.value || "";
+        cell.innerHTML = "<input class=\"roster-cell\" data-field=\"" + key + "\" type=\"number\" min=\"0\" max=\"99\" step=\"1\" value=\"" + escapeHtml(current) + "\">";
+      } else {
+        cell.innerHTML = "<span class=\"roster-muted\">—</span><input class=\"roster-cell\" data-field=\"" + key + "\" type=\"hidden\" value=\"\">";
+      }
+    });
+  }
+
+  function ratingFieldHtml(name, label, value, attrs) {
+    var hint = columnHint(name);
+    var title = hint ? " title=\"" + escapeHtml(hint) + "\"" : "";
+    return "<label class=\"field\"" + (attrs || "") + title + ">" + label + "<input name=\"" + name + "\" type=\"number\" min=\"0\" max=\"99\" step=\"1\" value=\"" + escapeHtml(value || "") + "\"" + title + "></label>";
+  }
+
   function rosterKey(item) {
     var name = String(item.name || "").trim().replace(/\s+/g, " ").toLocaleLowerCase("es");
     var age = Number(item.age);
@@ -1148,7 +1259,7 @@
 
   function effectiveStatus(item) {
     var stored = statusById(item.status).id === item.status ? item.status : "active";
-    if (stored === "suspended" || stored === "pending") return stored;
+    if (stored === "suspended" || stored === "pending" || stored === "paymentApproval" || stored === "fullRide") return stored;
     if (!item.paymentDue) return stored === "late" ? "late" : "active";
     return paymentState(item).late ? "late" : "active";
   }
@@ -1232,9 +1343,13 @@
 
   function readPlayerDraft(form) {
     if (!form || !form.elements) return null;
-    return {
+    var draft = {
       name: form.elements.name.value,
       nickname: form.elements.nickname.value,
+      shirtNumber: form.elements.shirtNumber ? form.elements.shirtNumber.value : "",
+      shirtSize: form.elements.shirtSize ? form.elements.shirtSize.value : "",
+      shortSize: form.elements.shortSize ? form.elements.shortSize.value : "",
+      shoeSize: form.elements.shoeSize ? form.elements.shoeSize.value : "",
       position: form.elements.position.value,
       age: form.elements.age.value,
       country: form.elements.country.value,
@@ -1248,11 +1363,15 @@
       addedOn: form.elements.addedOn.value,
       paymentDue: form.elements.paymentDue.value
     };
+    ratingKeys.forEach(function (key) {
+      draft[key] = form.elements[key] ? form.elements[key].value : "";
+    });
+    return draft;
   }
 
   function draftInProgress(draft) {
     if (!draft) return false;
-    var keys = ["name", "nickname", "position", "age", "country", "city", "phone", "documentId", "sede", "category", "extra", "paymentDue"];
+    var keys = ["name", "nickname", "shirtNumber", "shirtSize", "shortSize", "shoeSize", "position", "age", "country", "city", "phone", "documentId", "sede", "category", "extra", "paymentDue"].concat(ratingKeys);
     if (keys.some(function (key) { return String(draft[key] || "").trim(); })) return true;
     if (draft.status && draft.status !== "pending") return true;
     if (draft.addedOn && draft.addedOn !== todayIso()) return true;
@@ -1270,23 +1389,64 @@
     var draft = playerDraft || {};
     var status = draft.status || "pending";
     var addedOn = draft.addedOn || todayIso();
+    var keeper = isGoalkeeper(draft.position || "");
     function val(key) { return escapeHtml(draft[key] || ""); }
-    return "<form id=\"player-form\" class=\"form-grid roster-form\" novalidate><label class=\"field\">Nombre completo<input name=\"name\" required maxlength=\"80\" value=\"" + val("name") + "\"></label><label class=\"field\">Apodo<input name=\"nickname\" maxlength=\"40\" value=\"" + val("nickname") + "\"></label><label class=\"field\">Posición<select name=\"position\">" + selectOptions(positions, draft.position || "") + "</select></label><label class=\"field\">Edad<input name=\"age\" type=\"number\" min=\"18\" max=\"120\" required value=\"" + val("age") + "\"></label><label class=\"field\">País<input name=\"country\" maxlength=\"60\" value=\"" + val("country") + "\"></label><label class=\"field\">Ciudad<input name=\"city\" maxlength=\"80\" value=\"" + val("city") + "\"></label><label class=\"field\">Teléfono<input name=\"phone\" type=\"tel\" maxlength=\"40\" value=\"" + val("phone") + "\"></label><label class=\"field\">Documento<input name=\"documentId\" type=\"text\" maxlength=\"40\" spellcheck=\"false\" autocomplete=\"off\" value=\"" + val("documentId") + "\"></label><label class=\"field\">Sede de entrenamiento<select name=\"sede\">" + selectOptions(sedes, draft.sede || "") + "</select></label><label class=\"field\">Categoría<select name=\"category\">" + selectOptions(categories, draft.category || "") + "</select></label><label class=\"field\">Categorías adicionales<select name=\"extra\">" + selectOptions(extras, draft.extra || "") + "</select></label><label class=\"field\">Estado<select name=\"status\">" + statusOptions(status) + "</select></label><label class=\"field\">Agregada el<input name=\"addedOn\" type=\"date\" value=\"" + escapeHtml(addedOn) + "\"></label><label class=\"field\">Vencimiento de la mensualidad<input name=\"paymentDue\" type=\"date\" value=\"" + val("paymentDue") + "\"></label><div class=\"admin-actions\"><button class=\"btn\" type=\"submit\">Agregar jugadora</button></div></form>";
+    return "<form id=\"player-form\" class=\"form-grid roster-form\" novalidate>" +
+      "<label class=\"field\">Nombre completo<input name=\"name\" required maxlength=\"80\" value=\"" + val("name") + "\"></label>" +
+      "<label class=\"field\">Apodo<input name=\"nickname\" maxlength=\"40\" value=\"" + val("nickname") + "\"></label>" +
+      "<label class=\"field\">Número de camiseta<input name=\"shirtNumber\" maxlength=\"10\" value=\"" + val("shirtNumber") + "\"></label>" +
+      "<label class=\"field\">Talla de camiseta<input name=\"shirtSize\" maxlength=\"10\" value=\"" + val("shirtSize") + "\"></label>" +
+      "<label class=\"field\">Talla de short<input name=\"shortSize\" maxlength=\"10\" value=\"" + val("shortSize") + "\"></label>" +
+      "<label class=\"field\">Talla de zapato<input name=\"shoeSize\" maxlength=\"10\" value=\"" + val("shoeSize") + "\"></label>" +
+      "<label class=\"field\">Posición<select name=\"position\">" + selectOptions(positions, draft.position || "") + "</select></label>" +
+      "<label class=\"field\">Edad<input name=\"age\" type=\"number\" min=\"18\" max=\"120\" required value=\"" + val("age") + "\"></label>" +
+      "<label class=\"field\">País<input name=\"country\" maxlength=\"60\" value=\"" + val("country") + "\"></label>" +
+      "<label class=\"field\">Ciudad<input name=\"city\" maxlength=\"80\" value=\"" + val("city") + "\"></label>" +
+      "<label class=\"field\">Teléfono<input name=\"phone\" type=\"tel\" maxlength=\"40\" value=\"" + val("phone") + "\"></label>" +
+      "<label class=\"field\">Documento<input name=\"documentId\" type=\"text\" maxlength=\"40\" spellcheck=\"false\" autocomplete=\"off\" value=\"" + val("documentId") + "\"></label>" +
+      "<label class=\"field\">Sede de entrenamiento<select name=\"sede\">" + selectOptions(sedes, draft.sede || "") + "</select></label>" +
+      "<label class=\"field\">Categoría<select name=\"category\">" + selectOptions(categories, draft.category || "") + "</select></label>" +
+      "<label class=\"field\">Categorías adicionales<select name=\"extra\">" + selectOptions(extras, draft.extra || "") + "</select></label>" +
+      "<label class=\"field\">Estado<select name=\"status\">" + statusOptions(status) + "</select></label>" +
+      "<label class=\"field\">Agregada el<input name=\"addedOn\" type=\"date\" value=\"" + escapeHtml(addedOn) + "\"></label>" +
+      "<label class=\"field\">Vencimiento de la mensualidad<input name=\"paymentDue\" type=\"date\" value=\"" + val("paymentDue") + "\"></label>" +
+      ratingFieldHtml("pac", "PAC", draft.pac) +
+      ratingFieldHtml("sho", "SHO", draft.sho) +
+      ratingFieldHtml("pas", "PAS", draft.pas) +
+      ratingFieldHtml("dri", "DRI", draft.dri) +
+      ratingFieldHtml("def", "DEF", draft.def) +
+      ratingFieldHtml("phy", "PHY", draft.phy) +
+      ratingFieldHtml("gk", "GK", draft.gk) +
+      ratingFieldHtml("gkPositioning", "Posicionamiento", draft.gkPositioning, " data-gk-only" + (keeper ? "" : " hidden")) +
+      ratingFieldHtml("gkReflexes", "Reflejos", draft.gkReflexes, " data-gk-only" + (keeper ? "" : " hidden")) +
+      ratingFieldHtml("gkDiving", "Estirada", draft.gkDiving, " data-gk-only" + (keeper ? "" : " hidden")) +
+      ratingFieldHtml("gkHandling", "Manejo", draft.gkHandling, " data-gk-only" + (keeper ? "" : " hidden")) +
+      ratingFieldHtml("gkKicking", "Saque", draft.gkKicking, " data-gk-only" + (keeper ? "" : " hidden")) +
+      ratingFieldHtml("gkSpeed", "Velocidad", draft.gkSpeed, " data-gk-only" + (keeper ? "" : " hidden")) +
+      "<div class=\"admin-actions\"><button class=\"btn\" type=\"submit\">Agregar jugadora</button></div></form>";
   }
 
   function rosterEditor(column, item) {
     var key = column[0];
     var value = item[key] == null ? "" : item[key];
+    var hint = columnHint(key);
+    var title = hint ? " title=\"" + escapeHtml(hint) + "\"" : "";
     if (key === "position") return "<select class=\"roster-cell\" data-field=\"position\">" + selectOptions(positions, value) + "</select>";
     if (key === "sede") return "<select class=\"roster-cell\" data-field=\"sede\">" + selectOptions(sedes, value) + "</select>";
     if (key === "category") return "<select class=\"roster-cell\" data-field=\"category\">" + selectOptions(categories, value) + "</select>";
     if (key === "extra") return "<select class=\"roster-cell\" data-field=\"extra\">" + selectOptions(extras, value) + "</select>";
     if (key === "age") return "<input class=\"roster-cell\" data-field=\"age\" type=\"number\" min=\"18\" max=\"120\" required value=\"" + escapeHtml(value) + "\">";
+    if (ratingKeys.indexOf(key) >= 0) {
+      if (gkKeys.indexOf(key) >= 0 && !isGoalkeeper(item.position)) {
+        return "<span class=\"roster-muted\">—</span><input class=\"roster-cell\" data-field=\"" + key + "\" type=\"hidden\" value=\"\">";
+      }
+      return "<input class=\"roster-cell\" data-field=\"" + key + "\" type=\"number\" min=\"0\" max=\"99\" step=\"1\" value=\"" + escapeHtml(value) + "\"" + title + ">";
+    }
     if (key === "status") return "<select class=\"roster-cell\" data-field=\"status\">" + statusOptions(item.status || "active") + "</select>";
     if (key === "addedOn" || key === "paymentDue") return "<input class=\"roster-cell\" data-field=\"" + key + "\" type=\"date\" value=\"" + escapeHtml(value) + "\">";
     if (key === "notes") return "<span class=\"notes-preview\">" + escapeHtml(notesText(item.notes) || "Sin notas") + "</span>";
     if (key === "photos") return cellHtml(item, "photos");
-    var max = key === "name" ? 80 : key === "nickname" || key === "phone" || key === "documentId" ? 40 : key === "country" ? 60 : 80;
+    var max = key === "name" ? 80 : key === "nickname" || key === "phone" || key === "documentId" ? 40 : key === "country" ? 60 : key === "shirtNumber" || key === "shirtSize" || key === "shortSize" || key === "shoeSize" ? 10 : 80;
     var required = key === "name" ? " required" : "";
     return "<input class=\"roster-cell\" data-field=\"" + key + "\" type=\"" + (key === "phone" ? "tel" : "text") + "\" maxlength=\"" + max + "\"" + required + " value=\"" + escapeHtml(value) + "\">";
   }
@@ -1427,19 +1587,50 @@
       if (aEmpty && bEmpty) return 0;
       if (aEmpty) return 1;
       if (bEmpty) return -1;
-      if (key === "age") return (Number(a.age) - Number(b.age)) * dir;
+      if (key === "age" || ratingKeys.indexOf(key) >= 0) {
+        var aNum = Number(a[key]);
+        var bNum = Number(b[key]);
+        var aMissing = a[key] === "" || a[key] == null || !Number.isFinite(aNum);
+        var bMissing = b[key] === "" || b[key] == null || !Number.isFinite(bNum);
+        if (aMissing && bMissing) return 0;
+        if (aMissing) return 1;
+        if (bMissing) return -1;
+        return (aNum - bNum) * dir;
+      }
       return String(aRaw).localeCompare(String(bRaw), "es", { sensitivity: "base", numeric: true }) * dir;
     });
   }
 
-  function cellHtml(item, key) {
-    if (key === "status") {
-      var id = effectiveStatus(item);
-      var meta = statusById(id);
-      var hint = meta.hint;
-      if (id === "late" && item.status !== "late") hint += " El pago no se registró durante los 5 días de vencimiento.";
-      return "<span class=\"status-pill status-" + id + "\" title=\"" + escapeHtml(hint) + "\">" + escapeHtml(meta.label) + "</span>";
+  function statusPillHtml(item) {
+    var id = effectiveStatus(item);
+    var meta = statusById(id);
+    var hint = meta.hint;
+    if (id === "late" && item.status !== "late") hint += " El pago no se registró durante los 5 días de vencimiento.";
+    return "<span class=\"status-pill status-" + id + "\" title=\"" + escapeHtml(hint) + "\">" + escapeHtml(meta.label) + "</span>";
+  }
+
+  function paintInfoStatusBadge(item) {
+    var badge = document.getElementById("player-info-badge");
+    if (!badge) return;
+    if (!item) {
+      badge.hidden = true;
+      badge.className = "status-pill";
+      badge.textContent = "";
+      badge.removeAttribute("title");
+      return;
     }
+    var id = effectiveStatus(item);
+    var meta = statusById(id);
+    var hint = meta.hint;
+    if (id === "late" && item.status !== "late") hint += " El pago no se registró durante los 5 días de vencimiento.";
+    badge.hidden = false;
+    badge.className = "status-pill status-" + id;
+    badge.textContent = meta.label;
+    badge.title = hint;
+  }
+
+  function cellHtml(item, key) {
+    if (key === "status") return statusPillHtml(item);
     if (key === "name") return escapeHtml(item.name);
     if (key === "addedOn") return escapeHtml(formatDate(item.addedOn));
     if (key === "paymentDue") return escapeHtml(paymentLabel(item));
@@ -1452,7 +1643,15 @@
       var added = Array.isArray(item.photos) && item.photos.length;
       return "<span class=\"photo-state" + (added ? " is-added" : "") + "\">" + (added ? "Agregadas" : "No agregadas") + "</span>";
     }
-    return escapeHtml(item[key] == null ? "" : item[key]);
+    if (gkKeys.indexOf(key) >= 0 && !isGoalkeeper(item.position)) {
+      return "<span class=\"roster-muted\">—</span>";
+    }
+    var value = item[key] == null ? "" : item[key];
+    var attrHint = columnHint(key);
+    if (attrHint && String(value).trim() !== "") {
+      return "<span title=\"" + escapeHtml(attrHint) + "\">" + escapeHtml(value) + "</span>";
+    }
+    return escapeHtml(value);
   }
 
   function rosterRowHtml(rows) {
@@ -1466,6 +1665,7 @@
       var editing = !rosterViewOnly() && item.id === editingPlayer;
       var selected = Boolean(selectedPlayers[item.id]);
       var classes = [];
+      if (effectiveStatus(item) === "fullRide") classes.push("is-full-ride");
       if (editing) classes.push("is-editing");
       if (selected) classes.push("is-selected");
       var cells = shownColumns().map(function (column) {
@@ -1545,7 +1745,10 @@
       if (filtered) classes.push("is-filtered");
       if (filterKind(key) === "date") classes.push("is-date");
       if (key === "photos") classes.push("is-photos");
-      return "<th data-column=\"" + key + "\" aria-sort=\"" + rosterSortState(key) + "\"" + (classes.length ? " class=\"" + classes.join(" ") + "\"" : "") + "><div class=\"roster-head-row\"><span class=\"roster-drag\" draggable=\"true\" data-drag-column=\"" + key + "\" role=\"button\" tabindex=\"0\" title=\"Arrastrar para mover\" aria-label=\"Mover " + escapeHtml(column[1]) + "\">" + dragIcon + "</span><button type=\"button\" class=\"roster-sort\" data-sort=\"" + key + "\"><span class=\"roster-filter-mark\" aria-hidden=\"true\"></span><span>" + escapeHtml(column[1]) + "</span><span class=\"roster-arrow\" aria-hidden=\"true\">" + rosterArrow(key) + "</span></button></div><span class=\"sr-only roster-filter-note\"" + (filtered ? "" : " hidden") + ">Filtro activo</span>" + filterControl(column) + "</th>";
+      if (ratingKeys.indexOf(key) >= 0) classes.push("is-rating");
+      var hint = columnHint(key);
+      var title = hint ? " title=\"" + escapeHtml(hint) + "\"" : "";
+      return "<th data-column=\"" + key + "\" aria-sort=\"" + rosterSortState(key) + "\"" + (classes.length ? " class=\"" + classes.join(" ") + "\"" : "") + title + "><div class=\"roster-head-row\"><span class=\"roster-drag\" draggable=\"true\" data-drag-column=\"" + key + "\" role=\"button\" tabindex=\"0\" title=\"Arrastrar para mover\" aria-label=\"Mover " + escapeHtml(column[1]) + "\">" + dragIcon + "</span><button type=\"button\" class=\"roster-sort\" data-sort=\"" + key + "\"" + title + "><span class=\"roster-filter-mark\" aria-hidden=\"true\"></span><span>" + escapeHtml(column[1]) + "</span><span class=\"roster-arrow\" aria-hidden=\"true\">" + rosterArrow(key) + "</span></button></div><span class=\"sr-only roster-filter-note\"" + (filtered ? "" : " hidden") + ">Filtro activo</span>" + filterControl(column) + "</th>";
     }).join("");
     return head + (rosterViewOnly() ? "" : "<th class=\"roster-actions\">Acciones</th>");
   }
@@ -3758,6 +3961,11 @@
     }
     paintNavs();
     var site = siteTabs.filter(function (item) { return item.id === tab; })[0];
+    if ((tab === "inicio" || tab === "nosotras") && site) {
+      panel.innerHTML = sitePanel(site) + homePhotosSection(tab);
+      if (!pagePhotosLoaded[tab]) loadHomePhotos(tab);
+      return;
+    }
     if (site && site.id !== "beneficios" && site.id !== "patrocinadores" && site.id !== "sedes" && site.id !== "plantilla" && site.id !== "torneos") {
       panel.innerHTML = sitePanel(site);
       return;
@@ -4713,6 +4921,12 @@
       var ageError = playerAgeError(age);
       if (ageError) { setStatus(ageError); return; }
       nextPlayer.age = age;
+      for (var i = 0; i < ratingKeys.length; i += 1) {
+        var ratingKey = ratingKeys[i];
+        var ratingIssue = ratingError(nextPlayer[ratingKey], columnByKey(ratingKey)[1]);
+        if (ratingIssue) { setStatus(ratingIssue); return; }
+      }
+      cleanPlayerRatings(nextPlayer);
       var roster = players.map(function (item) { return item.id === playerId ? nextPlayer : item; });
       saveRoster(roster, "Jugadora guardada.");
       return;
@@ -5508,6 +5722,10 @@
         id: "r-" + Date.now().toString(36),
         name: String(form.get("name") || ""),
         nickname: String(form.get("nickname") || ""),
+        shirtNumber: String(form.get("shirtNumber") || ""),
+        shirtSize: String(form.get("shirtSize") || ""),
+        shortSize: String(form.get("shortSize") || ""),
+        shoeSize: String(form.get("shoeSize") || ""),
         position: String(form.get("position") || ""),
         age: Number(form.get("age")),
         country: String(form.get("country") || ""),
@@ -5524,9 +5742,17 @@
         notes: "",
         photos: []
       };
+      ratingKeys.forEach(function (key) {
+        nextPlayer[key] = String(form.get(key) || "");
+      });
       var addedAgeError = playerAgeError(nextPlayer.age);
       if (!String(nextPlayer.name || "").trim()) { setStatus("Escribe el nombre completo."); return; }
       if (addedAgeError) { setStatus(addedAgeError); return; }
+      for (var r = 0; r < ratingKeys.length; r += 1) {
+        var ratingIssue = ratingError(nextPlayer[ratingKeys[r]], columnByKey(ratingKeys[r])[1]);
+        if (ratingIssue) { setStatus(ratingIssue); return; }
+      }
+      cleanPlayerRatings(nextPlayer);
       var key = rosterKey(nextPlayer);
       var duplicate = key && players.some(function (item) { return rosterKey(item) === key; });
       if (duplicate) {
@@ -5796,14 +6022,19 @@
     });
   }
 
-  function statusHintText() {
+  function infoStatusSample() {
     var form = document.getElementById("player-info-form");
-    if (!form) return "";
-    var sample = {
+    if (!form || !form.elements.status) return null;
+    return {
       status: form.elements.status.value,
-      paymentDue: form.elements.paymentDue.value,
-      paidOn: form.elements.paidOn.value
+      paymentDue: form.elements.paymentDue ? form.elements.paymentDue.value : "",
+      paidOn: form.elements.paidOn ? form.elements.paidOn.value : ""
     };
+  }
+
+  function statusHintText() {
+    var sample = infoStatusSample();
+    if (!sample) return "";
     var id = effectiveStatus(sample);
     var text = statusById(id).hint;
     if (id === "late" && sample.status !== "late") text += " El pago no se registró durante los 5 días de vencimiento.";
@@ -5813,6 +6044,7 @@
   function paintStatusHint() {
     var hint = document.getElementById("player-status-hint");
     if (hint) hint.textContent = statusHintText();
+    paintInfoStatusBadge(infoStatusSample());
   }
 
   function infoField(label, control) {
@@ -5827,16 +6059,22 @@
       photos: (Array.isArray(item.photos) ? item.photos : []).map(function (file) { return { file: file }; })
     };
     document.getElementById("player-info-title").textContent = item.name;
+    paintInfoStatusBadge(item);
     infoStatus("");
+    var keeper = isGoalkeeper(item.position);
     document.getElementById("player-info-fields").innerHTML = [
       "<div class=\"wide\"><span class=\"field-label\">Fotos</span><div id=\"player-photo-drop\" class=\"photo-drop\"><p id=\"player-photo-lead\">Suelta las fotos aquí o elige archivos.</p><p class=\"field-hint\">Hasta 5 fotos, en JPG, PNG o WebP. Se guardan al elegirlas y la columna Fotos muestra Agregadas.</p><button class=\"btn btn-ghost\" type=\"button\" id=\"player-photo-add\">Elegir fotos</button><input id=\"player-photo-file\" type=\"file\" accept=\"image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp\" multiple hidden></div><div id=\"player-photo-list\" class=\"photo-list\"></div><p id=\"player-photo-status\" class=\"photo-status\" role=\"status\"></p><p id=\"player-photo-edit-hint\" class=\"field-hint\" hidden>Haz clic en una foto para acercarla y recortarla.</p></div>",
       infoField("Nombre completo", "<input name=\"name\" required maxlength=\"80\" value=\"" + escapeHtml(item.name) + "\">"),
-      infoField("Apodo", "<input name=\"nickname\" maxlength=\"40\" value=\"" + escapeHtml(item.nickname) + "\">"),
+      infoField("Apodo", "<input name=\"nickname\" maxlength=\"40\" value=\"" + escapeHtml(item.nickname || "") + "\">"),
+      infoField("Número de camiseta", "<input name=\"shirtNumber\" maxlength=\"10\" value=\"" + escapeHtml(item.shirtNumber || "") + "\">"),
+      infoField("Talla de camiseta", "<input name=\"shirtSize\" maxlength=\"10\" value=\"" + escapeHtml(item.shirtSize || "") + "\">"),
+      infoField("Talla de short", "<input name=\"shortSize\" maxlength=\"10\" value=\"" + escapeHtml(item.shortSize || "") + "\">"),
+      infoField("Talla de zapato", "<input name=\"shoeSize\" maxlength=\"10\" value=\"" + escapeHtml(item.shoeSize || "") + "\">"),
       infoField("Posición", "<select name=\"position\">" + selectOptions(positions, item.position) + "</select>"),
       infoField("Edad", "<input name=\"age\" type=\"number\" min=\"18\" max=\"120\" required value=\"" + escapeHtml(item.age) + "\">"),
-      infoField("País", "<input name=\"country\" maxlength=\"60\" value=\"" + escapeHtml(item.country) + "\">"),
-      infoField("Ciudad", "<input name=\"city\" maxlength=\"80\" value=\"" + escapeHtml(item.city) + "\">"),
-      infoField("Teléfono", "<input name=\"phone\" type=\"tel\" maxlength=\"40\" value=\"" + escapeHtml(item.phone) + "\">"),
+      infoField("País", "<input name=\"country\" maxlength=\"60\" value=\"" + escapeHtml(item.country || "") + "\">"),
+      infoField("Ciudad", "<input name=\"city\" maxlength=\"80\" value=\"" + escapeHtml(item.city || "") + "\">"),
+      infoField("Teléfono", "<input name=\"phone\" type=\"tel\" maxlength=\"40\" value=\"" + escapeHtml(item.phone || "") + "\">"),
       infoField("Documento", "<input name=\"documentId\" type=\"text\" maxlength=\"40\" spellcheck=\"false\" autocomplete=\"off\" value=\"" + escapeHtml(item.documentId || "") + "\">"),
       infoField("Sede de entrenamiento", "<select name=\"sede\">" + selectOptions(sedes, item.sede) + "</select>"),
       infoField("Categoría", "<select name=\"category\">" + selectOptions(categories, item.category) + "</select>"),
@@ -5845,6 +6083,19 @@
       infoField("Agregada el", "<input name=\"addedOn\" type=\"date\" value=\"" + escapeHtml(item.addedOn || "") + "\">"),
       infoField("Vencimiento de la mensualidad", "<input name=\"paymentDue\" type=\"date\" value=\"" + escapeHtml(item.paymentDue || "") + "\">"),
       infoField("Pago recibido", "<input name=\"paidOn\" type=\"date\" value=\"" + escapeHtml(item.paidOn || "") + "\">"),
+      ratingFieldHtml("pac", "PAC", item.pac),
+      ratingFieldHtml("sho", "SHO", item.sho),
+      ratingFieldHtml("pas", "PAS", item.pas),
+      ratingFieldHtml("dri", "DRI", item.dri),
+      ratingFieldHtml("def", "DEF", item.def),
+      ratingFieldHtml("phy", "PHY", item.phy),
+      ratingFieldHtml("gk", "GK", item.gk),
+      ratingFieldHtml("gkPositioning", "Posicionamiento", item.gkPositioning, " data-gk-only" + (keeper ? "" : " hidden")),
+      ratingFieldHtml("gkReflexes", "Reflejos", item.gkReflexes, " data-gk-only" + (keeper ? "" : " hidden")),
+      ratingFieldHtml("gkDiving", "Estirada", item.gkDiving, " data-gk-only" + (keeper ? "" : " hidden")),
+      ratingFieldHtml("gkHandling", "Manejo", item.gkHandling, " data-gk-only" + (keeper ? "" : " hidden")),
+      ratingFieldHtml("gkKicking", "Saque", item.gkKicking, " data-gk-only" + (keeper ? "" : " hidden")),
+      ratingFieldHtml("gkSpeed", "Velocidad", item.gkSpeed, " data-gk-only" + (keeper ? "" : " hidden")),
       "<p id=\"player-status-hint\" class=\"field-hint wide\"></p>",
       "<div class=\"wide notes-editor\"><span class=\"field-label\">Notas</span><div class=\"notes-tools\"><button type=\"button\" data-note-cmd=\"bold\">Negrita</button><button type=\"button\" data-note-cmd=\"italic\">Cursiva</button><button type=\"button\" data-note-cmd=\"underline\">Subrayado</button><button type=\"button\" data-note-cmd=\"insertUnorderedList\">Lista</button></div><div id=\"player-notes-input\" class=\"notes-input\" contenteditable=\"true\" role=\"textbox\" aria-multiline=\"true\" aria-label=\"Notas\"></div><p id=\"player-notes-count\" class=\"notes-count\" aria-live=\"polite\">0 / 4000</p></div>"
     ].join("");
@@ -5854,6 +6105,7 @@
     paintStatusHint();
     var dialog = document.getElementById("player-info-dialog");
     if (!dialog.open) dialog.showModal();
+    syncGoalkeeperFields(dialog);
     var name = dialog.querySelector("[name=name]");
     if (name) name.focus();
   }
@@ -5898,10 +6150,14 @@
   }
 
   function playerFromInfo(form, photos) {
-    return {
+    var next = {
       id: infoDraft.id,
       name: String(form.get("name") || ""),
       nickname: String(form.get("nickname") || ""),
+      shirtNumber: String(form.get("shirtNumber") || ""),
+      shirtSize: String(form.get("shirtSize") || ""),
+      shortSize: String(form.get("shortSize") || ""),
+      shoeSize: String(form.get("shoeSize") || ""),
       position: String(form.get("position") || ""),
       age: Number(form.get("age")),
       country: String(form.get("country") || ""),
@@ -5918,6 +6174,11 @@
       notes: sanitizeNotes(document.getElementById("player-notes-input").innerHTML),
       photos: photos
     };
+    ratingKeys.forEach(function (key) {
+      next[key] = String(form.get(key) || "");
+    });
+    cleanPlayerRatings(next);
+    return next;
   }
 
   var infoDialog = document.getElementById("player-info-dialog");
@@ -5972,10 +6233,21 @@
   });
   infoDialog.addEventListener("change", function (event) {
     paintStatusHint();
+    if (event.target.name === "position") syncGoalkeeperFields(infoDialog);
     if (event.target.id !== "player-photo-file" || !infoDraft) return;
     var picked = Array.prototype.slice.call(event.target.files || []);
     event.target.value = "";
     addPhotoFiles(picked);
+  });
+
+  app.addEventListener("change", function (event) {
+    if (event.target.matches("#player-form [name=\"position\"]")) {
+      syncGoalkeeperFields(event.target.form);
+      return;
+    }
+    if (event.target.matches("tr.is-editing [data-field=\"position\"]")) {
+      refreshGoalkeeperEditors(event.target.closest("tr"));
+    }
   });
   app.addEventListener("change", function (event) {
     if (event.target.matches("[data-publish-event]")) {
@@ -6254,6 +6526,10 @@
     if (!String(form.get("name") || "").trim()) { infoStatus("Escribe el nombre completo."); return; }
     var ageError = playerAgeError(age);
     if (ageError) { infoStatus(ageError); return; }
+    for (var i = 0; i < ratingKeys.length; i += 1) {
+      var ratingIssue = ratingError(form.get(ratingKeys[i]), columnByKey(ratingKeys[i])[1]);
+      if (ratingIssue) { infoStatus(ratingIssue); return; }
+    }
     var kept = infoDraft.photos.filter(function (photo) { return photo.file; }).map(function (photo) { return photo.file; });
     var fresh = infoDraft.photos.filter(function (photo) { return photo.data; });
     var next = playerFromInfo(form, kept);
@@ -6313,6 +6589,10 @@
       playerDraft = {
         name: nextPlayer.name,
         nickname: nextPlayer.nickname,
+        shirtNumber: nextPlayer.shirtNumber,
+        shirtSize: nextPlayer.shirtSize,
+        shortSize: nextPlayer.shortSize,
+        shoeSize: nextPlayer.shoeSize,
         position: nextPlayer.position,
         age: nextPlayer.age,
         country: nextPlayer.country,
@@ -6326,6 +6606,7 @@
         addedOn: nextPlayer.addedOn,
         paymentDue: nextPlayer.paymentDue
       };
+      ratingKeys.forEach(function (key) { playerDraft[key] = nextPlayer[key]; });
       rosterOpen = true;
       if (tab === "jugadoras") render();
     });
@@ -6533,6 +6814,337 @@
   document.getElementById("team-logo-zoom-in").addEventListener("click", function () { setTeamLogoZoom(logoZoom + 0.15); });
   document.getElementById("apply-team-logo").addEventListener("click", applyTeamLogoEdit);
   document.getElementById("close-team-logo").addEventListener("click", closeTeamLogoEditor);
+
+  var homePhotoSlots = [
+    { id: "hero", title: "Foto principal", copy: "La foto del plantel, al fondo de la página de inicio.", fallback: "assets/plantel.jpg", outW: 1600, outH: 848, frame: "is-hero" },
+    { id: "welcome", title: "Bienvenida", copy: "La jugadora junto al texto de bienvenida.", fallback: "assets/jugadora-teal.jpg", outW: 542, outH: 1082, frame: "is-welcome" },
+    { id: "skills", title: "Categorías", copy: "La jugadora junto a las categorías por nivel.", fallback: "assets/jugadora-rosa.jpg", outW: 689, outH: 1052, frame: "is-skills" },
+    { id: "exposure", title: "Torneos", copy: "La jugadora junto a la exposición en torneos.", fallback: "assets/jugadora-de-pie.jpg", outW: 522, outH: 1270, frame: "is-exposure" }
+  ];
+  var aboutPhotoSlots = [
+    { id: "family", title: "Foto de Nosotras", copy: "La jugadora junto al texto de la familia del club.", fallback: "assets/jugadora-balon.jpg", outW: 510, outH: 1154, frame: "is-family" },
+    { id: "manager", title: "Alex Rueda", copy: "La foto del manager junto a su mensaje.", fallback: "assets/alex-rueda.jpg", outW: 1018, outH: 1106, frame: "is-manager" }
+  ];
+  var pagePhotosLoaded = {};
+  var homePhotos = { hero: "", welcome: "", skills: "", exposure: "" };
+  var aboutPhotos = { family: "", manager: "" };
+  var homeEditorPage = "inicio";
+  var homeEditorSlot = "";
+  var homeEditorImage = null;
+  var homeEditorZoom = 1;
+  var homeEditorX = 0;
+  var homeEditorY = 0;
+  var homeEditorDrag = null;
+
+  function photoSlotsFor(page) {
+    return page === "nosotras" ? aboutPhotoSlots : homePhotoSlots;
+  }
+
+  function photoStore(page) {
+    return page === "nosotras" ? aboutPhotos : homePhotos;
+  }
+
+  function homeSlotById(id) {
+    return homePhotoSlots.concat(aboutPhotoSlots).filter(function (slot) { return slot.id === id; })[0] || null;
+  }
+
+  function homePhotoUrl(page, slot) {
+    var file = photoStore(page) && photoStore(page)[slot.id];
+    var media = page === "nosotras" ? "/api/nosotras-photos/media" : "/api/home-photos/media";
+    if (file) return media + "?slot=" + encodeURIComponent(slot.id) + "&file=" + encodeURIComponent(file);
+    return slot.fallback;
+  }
+
+  function homePhotosSection(page) {
+    var slots = photoSlotsFor(page);
+    var photos = photoStore(page);
+    var intro = page === "nosotras"
+      ? "Estas son las fotos de la página Nosotras. Suelta una foto nueva o elígela, y recórtala acercando o alejando el cuadro."
+      : "Estas son las fotos de la página de inicio. Suelta una foto nueva o elígela, y recórtala acercando o alejando el cuadro.";
+    var cards = slots.map(function (slot) {
+      var custom = Boolean(photos && photos[slot.id]);
+      return "<article class=\"home-photo-card\">" +
+        "<h3>" + escapeHtml(slot.title) + "</h3>" +
+        "<p>" + escapeHtml(slot.copy) + "</p>" +
+        (custom ? "<p class=\"home-photo-flag\">Foto personalizada</p>" : "") +
+        "<div class=\"home-photo-drop\" data-home-drop=\"" + slot.id + "\">" +
+        "<div class=\"home-photo-frame " + slot.frame + "\"><img data-home-preview=\"" + slot.id + "\" src=\"" + escapeHtml(homePhotoUrl(page, slot)) + "\" alt=\"\"></div>" +
+        "<p>Suelta una foto aquí o elige un archivo.</p>" +
+        "<p class=\"field-hint\">JPG, PNG o WebP. Después puedes acercar, alejar y arrastrar para recortar.</p>" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-home-pick=\"" + slot.id + "\">Elegir foto</button>" +
+        "<input data-home-file=\"" + slot.id + "\" type=\"file\" accept=\"image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp\" hidden>" +
+        "</div>" +
+        "<div class=\"home-photo-actions\">" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-home-recrop=\"" + slot.id + "\">Recortar</button>" +
+        (custom ? "<button class=\"btn btn-ghost\" type=\"button\" data-home-reset=\"" + slot.id + "\">Volver a la foto original</button>" : "") +
+        "</div></article>";
+    }).join("");
+    return "<section class=\"home-photos\"><h2>Fotos de la página</h2><p>" + intro + "</p><div class=\"home-photo-grid\">" + cards + "</div></section>";
+  }
+
+  function loadHomePhotos(page) {
+    pagePhotosLoaded[page] = true;
+    return api("/api/admin/home-photos?page=" + encodeURIComponent(page), "GET").then(function (result) {
+      if (!result.ok) {
+        pagePhotosLoaded[page] = false;
+        setStatus((result.data && result.data.error) || "No se pudieron cargar las fotos.");
+        return;
+      }
+      if (page === "nosotras") aboutPhotos = result.data.photos || aboutPhotos;
+      else homePhotos = result.data.photos || homePhotos;
+      if (tab === page) render();
+    });
+  }
+
+  function homeEditorFrame() {
+    var slot = homeSlotById(homeEditorSlot) || homePhotoSlots[0];
+    var scale = Math.min(420 / slot.outW, 340 / slot.outH);
+    return { w: Math.max(1, Math.round(slot.outW * scale)), h: Math.max(1, Math.round(slot.outH * scale)), outW: slot.outW, outH: slot.outH };
+  }
+
+  function paintHomeEditor() {
+    var canvas = document.getElementById("home-photo-canvas");
+    if (!canvas || !homeEditorImage) return;
+    var frame = homeEditorFrame();
+    var context = canvas.getContext("2d");
+    var pixel = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = frame.w * pixel;
+    canvas.height = frame.h * pixel;
+    canvas.style.width = frame.w + "px";
+    canvas.style.height = frame.h + "px";
+    context.setTransform(pixel, 0, 0, pixel, 0, 0);
+    var cover = Math.max(frame.w / homeEditorImage.width, frame.h / homeEditorImage.height);
+    var scale = cover * homeEditorZoom;
+    var width = homeEditorImage.width * scale;
+    var height = homeEditorImage.height * scale;
+    var minX = frame.w - width;
+    var minY = frame.h - height;
+    if (homeEditorX > 0) homeEditorX = 0;
+    if (homeEditorY > 0) homeEditorY = 0;
+    if (homeEditorX < minX) homeEditorX = minX;
+    if (homeEditorY < minY) homeEditorY = minY;
+    context.fillStyle = "#101412";
+    context.fillRect(0, 0, frame.w, frame.h);
+    context.drawImage(homeEditorImage, homeEditorX, homeEditorY, width, height);
+  }
+
+  function setHomeEditorZoom(next) {
+    if (!homeEditorImage) return;
+    var frame = homeEditorFrame();
+    var zoom = Math.min(3, Math.max(1, next));
+    var cover = Math.max(frame.w / homeEditorImage.width, frame.h / homeEditorImage.height);
+    var oldScale = cover * homeEditorZoom;
+    var nextScale = cover * zoom;
+    var centerX = (frame.w / 2 - homeEditorX) / oldScale;
+    var centerY = (frame.h / 2 - homeEditorY) / oldScale;
+    homeEditorZoom = zoom;
+    homeEditorX = frame.w / 2 - centerX * nextScale;
+    homeEditorY = frame.h / 2 - centerY * nextScale;
+    var slider = document.getElementById("home-photo-zoom");
+    if (slider) slider.value = String(zoom);
+    paintHomeEditor();
+  }
+
+  function showHomeEditor(slot, image) {
+    homeEditorSlot = slot;
+    homeEditorImage = image;
+    var frame = homeEditorFrame();
+    var cover = Math.max(frame.w / image.width, frame.h / image.height);
+    homeEditorZoom = 1;
+    homeEditorX = (frame.w - image.width * cover) / 2;
+    homeEditorY = (frame.h - image.height * cover) / 2;
+    var slider = document.getElementById("home-photo-zoom");
+    if (slider) slider.value = "1";
+    var status = document.getElementById("home-photo-editor-status");
+    if (status) status.textContent = "";
+    var save = document.getElementById("apply-home-photo");
+    if (save) save.disabled = false;
+    var title = document.getElementById("home-photo-editor-title");
+    var meta = homeSlotById(slot);
+    if (title && meta) title.textContent = "Recortar " + meta.title.toLowerCase();
+    var hint = document.querySelector("#home-photo-dialog .field-hint");
+    if (hint) hint.textContent = homeEditorPage === "nosotras"
+      ? "Arrastra la foto para encuadrarla. Acerca o aleja el cuadro y pulsa Guardar recorte. La página Nosotras mostrará este recorte."
+      : "Arrastra la foto para encuadrarla. Acerca o aleja el cuadro y pulsa Guardar recorte. La página de inicio mostrará este recorte.";
+    paintHomeEditor();
+    var dialog = document.getElementById("home-photo-dialog");
+    if (dialog && !dialog.open) dialog.showModal();
+  }
+
+  function closeHomeEditor() {
+    homeEditorImage = null;
+    homeEditorDrag = null;
+    homeEditorSlot = "";
+    var dialog = document.getElementById("home-photo-dialog");
+    if (dialog && dialog.open) dialog.close();
+  }
+
+  function beginHomeCrop(slot, src) {
+    homeEditorPage = tab === "nosotras" ? "nosotras" : "inicio";
+    if (!homeSlotById(slot) || !src) return;
+    var image = new Image();
+    image.onload = function () { showHomeEditor(slot, image); };
+    image.onerror = function () { setStatus("La foto no se pudo abrir."); };
+    image.src = src;
+  }
+
+  function readHomePhoto(file) {
+    return new Promise(function (resolve, reject) {
+      if (!acceptedPhoto(file)) {
+        reject(new Error("La foto debe ser JPG, PNG o WebP."));
+        return;
+      }
+      if (file.size > 12000000) {
+        reject(new Error("La foto debe pesar menos de 12 MB."));
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function () {
+        compressPhoto(String(reader.result || ""), 2200, 0.9).then(resolve, reject);
+      };
+      reader.onerror = function () { reject(new Error("La foto no se pudo leer.")); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function homeCropData() {
+    var frame = homeEditorFrame();
+    var cover = Math.max(frame.w / homeEditorImage.width, frame.h / homeEditorImage.height);
+    var scale = cover * homeEditorZoom;
+    var canvas = document.createElement("canvas");
+    canvas.width = frame.outW;
+    canvas.height = frame.outH;
+    var context = canvas.getContext("2d");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, frame.outW, frame.outH);
+    context.drawImage(homeEditorImage, Math.max(0, -homeEditorX / scale), Math.max(0, -homeEditorY / scale), frame.w / scale, frame.h / scale, 0, 0, frame.outW, frame.outH);
+    var quality = 0.86;
+    var data = canvas.toDataURL("image/jpeg", quality);
+    while (quality > 0.52 && data.length > 3000000) {
+      quality -= 0.08;
+      data = canvas.toDataURL("image/jpeg", quality);
+    }
+    return data;
+  }
+
+  function applyHomePhotoEdit() {
+    if (!homeEditorImage || !homeEditorSlot) return;
+    var slot = homeEditorSlot;
+    var save = document.getElementById("apply-home-photo");
+    var status = document.getElementById("home-photo-editor-status");
+    if (save) save.disabled = true;
+    if (status) status.textContent = "Guardando…";
+    var data = homeCropData();
+    var payload = data.indexOf(",") >= 0 ? data.split(",")[1] : data;
+    var page = homeEditorPage === "nosotras" ? "nosotras" : "inicio";
+    api("/api/admin/home-photos", "POST", { page: page, slot: slot, data: payload }).then(function (result) {
+      if (!result.ok) throw new Error((result.data && result.data.error) || "No se pudo guardar la foto.");
+      if (page === "nosotras") aboutPhotos = result.data.photos || aboutPhotos;
+      else homePhotos = result.data.photos || homePhotos;
+      closeHomeEditor();
+      setStatus(page === "nosotras" ? "Foto de Nosotras actualizada." : "Foto de inicio actualizada.");
+      if (tab === page) render();
+    }).catch(function (error) {
+      if (save) save.disabled = false;
+      if (status) status.textContent = error.message || "No se pudo guardar la foto.";
+    });
+  }
+
+  function resetHomePhoto(slot) {
+    var page = tab === "nosotras" ? "nosotras" : "inicio";
+    if (!homeSlotById(slot)) return;
+    api("/api/admin/home-photos/reset", "POST", { page: page, slot: slot }).then(function (result) {
+      if (!result.ok) {
+        setStatus((result.data && result.data.error) || "No se pudo restaurar la foto.");
+        return;
+      }
+      if (page === "nosotras") aboutPhotos = result.data.photos || aboutPhotos;
+      else homePhotos = result.data.photos || homePhotos;
+      setStatus("La página volvió a mostrar la foto original.");
+      if (tab === page) render();
+    });
+  }
+
+  function homeDropZone(target) {
+    var node = target && target.nodeType === 1 ? target : (target && target.parentElement);
+    return node && node.closest ? node.closest("[data-home-drop]") : null;
+  }
+
+  app.addEventListener("click", function (event) {
+    var pick = event.target.closest && event.target.closest("[data-home-pick]");
+    if (pick) {
+      var input = document.querySelector("[data-home-file=\"" + pick.getAttribute("data-home-pick") + "\"]");
+      if (input) input.click();
+      return;
+    }
+    var recrop = event.target.closest && event.target.closest("[data-home-recrop]");
+    if (recrop) {
+      var preview = document.querySelector("[data-home-preview=\"" + recrop.getAttribute("data-home-recrop") + "\"]");
+      if (preview) beginHomeCrop(recrop.getAttribute("data-home-recrop"), preview.getAttribute("src"));
+      return;
+    }
+    var reset = event.target.closest && event.target.closest("[data-home-reset]");
+    if (reset) resetHomePhoto(reset.getAttribute("data-home-reset"));
+  });
+  app.addEventListener("change", function (event) {
+    var input = event.target.closest && event.target.closest("[data-home-file]");
+    if (!input) return;
+    var file = input.files && input.files[0];
+    var slot = input.getAttribute("data-home-file");
+    input.value = "";
+    if (!file) return;
+    readHomePhoto(file).then(function (src) {
+      beginHomeCrop(slot, src);
+    }).catch(function (error) {
+      setStatus(error.message || "La foto no se pudo leer.");
+    });
+  });
+  app.addEventListener("dragover", function (event) {
+    var zone = homeDropZone(event.target);
+    if (!zone) return;
+    event.preventDefault();
+    zone.classList.add("is-over");
+  });
+  app.addEventListener("dragleave", function (event) {
+    var zone = homeDropZone(event.target);
+    if (!zone || zone.contains(event.relatedTarget)) return;
+    zone.classList.remove("is-over");
+  });
+  app.addEventListener("drop", function (event) {
+    var zone = homeDropZone(event.target);
+    if (!zone) return;
+    event.preventDefault();
+    zone.classList.remove("is-over");
+    var file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    if (!file) return;
+    readHomePhoto(file).then(function (src) {
+      beginHomeCrop(zone.getAttribute("data-home-drop"), src);
+    }).catch(function (error) {
+      setStatus(error.message || "La foto no se pudo leer.");
+    });
+  });
+
+  var homePhotoCanvas = document.getElementById("home-photo-canvas");
+  homePhotoCanvas.addEventListener("pointerdown", function (event) {
+    if (!homeEditorImage) return;
+    homeEditorDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, ox: homeEditorX, oy: homeEditorY };
+    homePhotoCanvas.setPointerCapture(event.pointerId);
+  });
+  homePhotoCanvas.addEventListener("pointermove", function (event) {
+    if (!homeEditorDrag || event.pointerId !== homeEditorDrag.id) return;
+    homeEditorX = homeEditorDrag.ox + (event.clientX - homeEditorDrag.x);
+    homeEditorY = homeEditorDrag.oy + (event.clientY - homeEditorDrag.y);
+    paintHomeEditor();
+  });
+  homePhotoCanvas.addEventListener("pointerup", function () { homeEditorDrag = null; });
+  homePhotoCanvas.addEventListener("pointercancel", function () { homeEditorDrag = null; });
+  document.getElementById("home-photo-zoom").addEventListener("input", function (event) {
+    setHomeEditorZoom(Number(event.target.value) || 1);
+  });
+  document.getElementById("home-photo-zoom-out").addEventListener("click", function () { setHomeEditorZoom(homeEditorZoom - 0.15); });
+  document.getElementById("home-photo-zoom-in").addEventListener("click", function () { setHomeEditorZoom(homeEditorZoom + 0.15); });
+  document.getElementById("apply-home-photo").addEventListener("click", applyHomePhotoEdit);
+  document.getElementById("close-home-photo").addEventListener("click", closeHomeEditor);
 
   api("/api/session", "GET").then(function (result) {
     if (!result.ok) return;

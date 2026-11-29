@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css?v=54">
-  <link rel="stylesheet" href="css/admin.css?v=85">
+  <link rel="stylesheet" href="css/admin.css?v=92">
 </head>
 <body class="admin-body">
   <div class="admin-laptop-only">
@@ -132,7 +132,10 @@
 
   <dialog id="player-info-dialog" class="password-dialog player-info-dialog" aria-labelledby="player-info-title">
     <form id="player-info-form" method="post" action="/GFCCaliAdmin" novalidate>
-      <h2 id="player-info-title">Jugadora</h2>
+      <div class="player-info-heading">
+        <h2 id="player-info-title">Jugadora</h2>
+        <span id="player-info-badge" class="status-pill" hidden></span>
+      </div>
       <div class="player-info-scroll">
         <p class="field-hint">La mensualidad se cobra durante 5 días a partir del vencimiento, cada mes. Si el día es el 1, el pago corresponde del 1 al 5. Pasados esos días, sin un pago recibido, el estado se muestra como Activa (tarde).</p>
         <div id="player-info-fields" class="form-grid"></div>
@@ -222,6 +225,24 @@
     <img alt="" data-partner-photo>
   </dialog>
 
+  <dialog id="home-photo-dialog" class="password-dialog event-photo-dialog" aria-labelledby="home-photo-editor-title">
+    <h2 id="home-photo-editor-title">Recortar foto</h2>
+    <p class="field-hint">Arrastra la foto para encuadrarla. Acerca o aleja el cuadro y pulsa Guardar recorte. La página de inicio mostrará este recorte.</p>
+    <div class="photo-editor-stage">
+      <canvas id="home-photo-canvas" width="420" height="220" aria-label="Encuadre de la foto"></canvas>
+    </div>
+    <div class="photo-zoom">
+      <button type="button" id="home-photo-zoom-out" aria-label="Alejar">−</button>
+      <input id="home-photo-zoom" type="range" min="1" max="3" step="0.01" value="1" aria-label="Zoom">
+      <button type="button" id="home-photo-zoom-in" aria-label="Acercar">+</button>
+    </div>
+    <p id="home-photo-editor-status" class="player-info-status" role="status"></p>
+    <div class="admin-actions">
+      <button class="btn" type="button" id="apply-home-photo">Guardar recorte</button>
+      <button class="btn btn-ghost" type="button" id="close-home-photo">Cancelar</button>
+    </div>
+  </dialog>
+
   <dialog id="team-logo-dialog" class="password-dialog" aria-labelledby="team-logo-editor-title">
     <h2 id="team-logo-editor-title">Ajustar logo</h2>
     <p class="field-hint">Arrastra el logo para encuadrarlo. Acerca o aleja el cuadro y pulsa Guardar recorte.</p>
@@ -240,6 +261,6 @@
     </div>
   </dialog>
 
-  <script src="js/admin.js?v=84"></script>
+  <script src="js/admin.js?v=92"></script>
 </body>
 </html>

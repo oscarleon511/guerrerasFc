@@ -1,7 +1,6 @@
 (function () {
   var band = document.querySelector("[data-sponsor-marquee]");
-  if (!band) return;
-  var track = band.querySelector(".sponsor-track");
+  var track = band && band.querySelector(".sponsor-track");
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
@@ -15,15 +14,46 @@
     return "<a href=\"patrocinadores.html\" aria-label=\"" + escapeHtml(name) + ", ver patrocinadores\"><img src=\"" + escapeHtml(src) + "\" alt=\"\"></a>";
   }
 
-  fetch("/api/sponsors", { cache: "no-store" })
+  if (band && track) {
+    fetch("/api/sponsors", { cache: "no-store" })
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (data) {
+        var list = data && Array.isArray(data.sponsors) ? data.sponsors.filter(function (item) { return item && item.photo; }) : [];
+        if (!list.length) return;
+        var row = list.map(logo).join("");
+        track.innerHTML = row + row;
+        track.style.animationDuration = Math.max(80, list.length * 6) + "s";
+        band.hidden = false;
+      })
+      .catch(function () {});
+  }
+
+  var aboutPhotos = document.querySelectorAll("[data-about-photo]");
+  if (aboutPhotos.length) {
+    fetch("/api/nosotras-photos", { cache: "no-store" })
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (data) {
+        var photos = data && data.photos ? data.photos : {};
+        aboutPhotos.forEach(function (img) {
+          var slot = img.getAttribute("data-about-photo");
+          if (!photos[slot]) return;
+          img.src = "/api/nosotras-photos/media?slot=" + encodeURIComponent(slot) + "&file=" + encodeURIComponent(photos[slot]);
+        });
+      })
+      .catch(function () {});
+  }
+
+  fetch("/api/home-photos", { cache: "no-store" })
     .then(function (response) { return response.ok ? response.json() : null; })
     .then(function (data) {
-      var list = data && Array.isArray(data.sponsors) ? data.sponsors.filter(function (item) { return item && item.photo; }) : [];
-      if (!list.length || !track) return;
-      var row = list.map(logo).join("");
-      track.innerHTML = row + row;
-      track.style.animationDuration = Math.max(80, list.length * 6) + "s";
-      band.hidden = false;
+      var photos = data && data.photos ? data.photos : {};
+      Object.keys(photos).forEach(function (slot) {
+        if (!photos[slot]) return;
+        var img = document.querySelector("[data-home-photo=\"" + slot + "\"]");
+        if (!img) return;
+        img.src = "/api/home-photos/media?slot=" + encodeURIComponent(slot) + "&file=" + encodeURIComponent(photos[slot]);
+        if (slot === "hero") img.style.objectPosition = "center center";
+      });
     })
     .catch(function () {});
 })();
