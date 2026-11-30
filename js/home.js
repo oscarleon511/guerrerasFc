@@ -43,6 +43,25 @@
       .catch(function () {});
   }
 
+  var historyTimeline = document.querySelector("[data-history-timeline]");
+  if (historyTimeline) {
+    fetch("/api/history", { cache: "no-store" })
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (data) {
+        var list = data && Array.isArray(data.events) ? data.events : [];
+        if (!list.length) {
+          historyTimeline.innerHTML = "";
+          return;
+        }
+        historyTimeline.innerHTML = list.map(function (item) {
+          var year = String(item.date || "").slice(0, 4);
+          if (!/^\d{4}$/.test(year)) return "";
+          return "<li><button type=\"button\" class=\"year\" aria-pressed=\"false\">" + escapeHtml(year) + "</button><button type=\"button\" class=\"timeline-dot\" aria-label=\"Marcar " + escapeHtml(year) + "\" aria-pressed=\"false\"></button><p>" + escapeHtml(item.description || "") + "</p></li>";
+        }).join("");
+      })
+      .catch(function () {});
+  }
+
   fetch("/api/home-photos", { cache: "no-store" })
     .then(function (response) { return response.ok ? response.json() : null; })
     .then(function (data) {

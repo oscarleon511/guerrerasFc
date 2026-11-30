@@ -2353,6 +2353,39 @@ dialog.event-photo-dialog {
 
 .home-photos h2 { margin: 0 0 0.35rem; color: var(--teal-ink); }
 
+.history-admin.panel-card {
+  max-width: none;
+  margin-top: 1.25rem;
+}
+
+.history-admin > h2 {
+  margin: 0 0 0.35rem;
+  color: var(--teal-ink);
+}
+
+.history-admin > p { margin: 0 0 0.85rem; }
+
+.history-form { margin: 0.85rem 0 1rem; }
+
+.history-table td.history-copy {
+  width: 100%;
+  white-space: normal;
+  line-height: 1.4;
+}
+
+.history-table .roster-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .home-photo-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

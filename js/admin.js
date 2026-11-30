@@ -93,6 +93,13 @@
   var dragColumn = "";
   var dragPartner = null;
   var infoDraft = null;
+  var historyEvents = [];
+  var historyFormOpen = false;
+  var editingHistory = "";
+  var historyDraft = null;
+  var historyFilters = { year: "", description: "" };
+  var historySort = { key: "", dir: "" };
+  var selectedHistory = {};
 
   var totpEnabled = false;
   var totpSetup = null;
@@ -3962,8 +3969,9 @@
     paintNavs();
     var site = siteTabs.filter(function (item) { return item.id === tab; })[0];
     if ((tab === "inicio" || tab === "nosotras") && site) {
-      panel.innerHTML = sitePanel(site) + homePhotosSection(tab);
+      panel.innerHTML = sitePanel(site) + homePhotosSection(tab) + (tab === "nosotras" ? historySection() : "");
       if (!pagePhotosLoaded[tab]) loadHomePhotos(tab);
+      if (tab === "nosotras") syncHistorySelection();
       return;
     }
     if (site && site.id !== "beneficios" && site.id !== "patrocinadores" && site.id !== "sedes" && site.id !== "plantilla" && site.id !== "torneos") {
@@ -4043,7 +4051,8 @@
       api("/api/admin/benefits", "GET"),
       api("/api/admin/sponsors", "GET"),
       api("/api/admin/locations", "GET"),
-      api("/api/admin/tournaments", "GET")
+      api("/api/admin/tournaments", "GET"),
+      api("/api/admin/history", "GET")
     ]).then(function (results) {
       if (!results[0].ok) throw new Error("session");
       settings = results[0].data;
@@ -4055,6 +4064,7 @@
       cups = results[6].ok ? results[6].data.tournaments || [] : [];
       cupTeams = results[6].ok ? results[6].data.teams || [] : [];
       cupMatches = results[6].ok ? results[6].data.matches || [] : [];
+      historyEvents = results[7].ok ? results[7].data.events || [] : [];
       rememberBenefits();
       rememberSponsors();
     });
@@ -4459,6 +4469,71 @@
           if (result && !result.ok) render();
         });
       }, "Esta acción quita la sede del mapa y del calendario. No se puede deshacer.");
+      return;
+    }
+    if (event.target.closest("#add-history")) {
+      openHistoryForm("");
+      return;
+    }
+    if (event.target.closest("#cancel-history")) {
+      historyFormOpen = false;
+      editingHistory = "";
+      historyDraft = null;
+      render();
+      return;
+    }
+    var editHistory = event.target.closest("[data-edit-history]");
+    if (editHistory) {
+      openHistoryForm(editHistory.getAttribute("data-edit-history"));
+      return;
+    }
+    var moveHistory = event.target.closest("[data-move-history]");
+    if (moveHistory) {
+      moveHistoryItem(moveHistory.getAttribute("data-move-history"), Number(moveHistory.getAttribute("data-move-dir")) || 0);
+      return;
+    }
+    var removeHistory = event.target.closest("[data-remove-history]");
+    if (removeHistory) {
+      var historyId = removeHistory.getAttribute("data-remove-history");
+      var removedHistory = historyById(historyId);
+      if (!removedHistory) return;
+      askPartnerRemove("Quitar hecho", "¿Quitar el hecho de " + historyYear(removedHistory) + "?", function () {
+        if (editingHistory === historyId) {
+          editingHistory = "";
+          historyFormOpen = false;
+          historyDraft = null;
+        }
+        delete selectedHistory[historyId];
+        var remainingHistory = historyEvents.filter(function (item) { return item.id !== historyId; });
+        saveHistoryList(remainingHistory, "Hecho eliminado.");
+      }, "Esta acción quita el hecho de la línea de tiempo de Nosotras. No se puede deshacer.");
+      return;
+    }
+    if (event.target.id === "history-bulk-delete") {
+      var dropHistory = Object.keys(selectedHistory).filter(function (id) { return historyById(id); });
+      if (!dropHistory.length) return;
+      askPartnerRemove("Quitar hechos", dropHistory.length === 1 ? "¿Quitar el hecho seleccionado?" : "¿Quitar los " + dropHistory.length + " hechos seleccionados?", function () {
+        var dropMap = {};
+        dropHistory.forEach(function (id) { dropMap[id] = true; });
+        if (editingHistory && dropMap[editingHistory]) {
+          editingHistory = "";
+          historyFormOpen = false;
+          historyDraft = null;
+        }
+        selectedHistory = {};
+        saveHistoryList(historyEvents.filter(function (item) { return !dropMap[item.id]; }), dropHistory.length === 1 ? "Hecho eliminado." : "Hechos eliminados.");
+      }, "Esta acción quita los hechos de la línea de tiempo de Nosotras. No se puede deshacer.");
+      return;
+    }
+    var historySortButton = event.target.closest("[data-history-sort]");
+    if (historySortButton) {
+      var sortKey = historySortButton.getAttribute("data-history-sort");
+      if (historySort.key === sortKey) historySort.dir = historySort.dir === "asc" ? "desc" : "asc";
+      else {
+        historySort.key = sortKey;
+        historySort.dir = "asc";
+      }
+      paintHistoryRows();
       return;
     }
     if (event.target.closest("#add-benefit")) {
@@ -5211,6 +5286,14 @@
       paintBenefitRows();
       return;
     }
+    var historyFilter = event.target.closest("[data-history-filter]");
+    if (historyFilter) {
+      historyFilters[historyFilter.getAttribute("data-history-filter")] = historyFilter.value;
+      var historyHead = historyFilter.closest("th");
+      if (historyHead) historyHead.classList.toggle("is-filtered", historyFilter.value.trim() !== "");
+      paintHistoryRows();
+      return;
+    }
     var filter = event.target.closest("[data-filter]");
     if (filter) applyRosterFilter(filter);
   });
@@ -5386,6 +5469,15 @@
       paintBenefitRows();
       return;
     }
+    if (event.target.id === "history-select-all") {
+      var historyMark = event.target.checked;
+      visibleHistory().forEach(function (item) {
+        if (historyMark) selectedHistory[item.id] = true;
+        else delete selectedHistory[item.id];
+      });
+      paintHistoryRows();
+      return;
+    }
     var benefitBox = event.target.closest("[data-select-benefit]");
     if (benefitBox) {
       var benefitId = benefitBox.getAttribute("data-select-benefit");
@@ -5394,6 +5486,16 @@
       var benefitRow = benefitBox.closest("tr");
       if (benefitRow) benefitRow.classList.toggle("is-selected", benefitBox.checked);
       syncBenefitSelection();
+      return;
+    }
+    var historyBox = event.target.closest("[data-select-history]");
+    if (historyBox) {
+      var historySelectId = historyBox.getAttribute("data-select-history");
+      if (historyBox.checked) selectedHistory[historySelectId] = true;
+      else delete selectedHistory[historySelectId];
+      var historyRow = historyBox.closest("tr");
+      if (historyRow) historyRow.classList.toggle("is-selected", historyBox.checked);
+      syncHistorySelection();
       return;
     }
     var locationDayFilter = event.target.closest("select[data-location-filter]");
@@ -5418,7 +5520,7 @@
 
   function reorderPartners(kind, fromId, toId) {
     if (!fromId || !toId || fromId === toId) return;
-    var source = kind === "sponsor" ? sponsors : benefits;
+    var source = kind === "sponsor" ? sponsors : kind === "history" ? historyEvents : benefits;
     var fromIndex = -1;
     var toIndex = -1;
     source.forEach(function (item, index) {
@@ -5432,6 +5534,7 @@
     var done = function (result) {
       if (!result.ok) setStatus(result.data.error || "No se pudo guardar el orden.");
       else if (kind === "sponsor") paintSponsorRows();
+      else if (kind === "history") paintHistoryRows();
       else paintBenefitRows();
       var handle = document.querySelector("[data-drag-partner=\"" + kind + "\"][data-partner-id=\"" + fromId + "\"]");
       if (handle) handle.focus();
@@ -5439,6 +5542,9 @@
     if (kind === "sponsor") {
       sponsors = next;
       saveSponsorList(sponsors, "Orden actualizado.").then(done);
+    } else if (kind === "history") {
+      historyEvents = next;
+      saveHistoryList(historyEvents, "Orden actualizado.", true).then(done);
     } else {
       benefits = next;
       saveBenefitList(benefits, "Orden actualizado.").then(done);
@@ -5671,6 +5777,30 @@
     if (event.target.id === "benefit-form") {
       event.preventDefault();
       submitBenefit(event.target);
+      return;
+    }
+    if (event.target.id === "history-form") {
+      event.preventDefault();
+      var historyForm = new FormData(event.target);
+      var historyDate = String(historyForm.get("date") || "").trim();
+      var historyDescription = String(historyForm.get("description") || "").trim().replace(/\s+/g, " ");
+      setHistoryError("");
+      if (!historyDate) { setHistoryError("Elige la fecha del hecho."); return; }
+      if (!historyDescription) { setHistoryError("Escribe la descripción del hecho."); return; }
+      if (historyDescription.length > 500) { setHistoryError("La descripción debe tener máximo 500 caracteres."); return; }
+      var historyItem = {
+        id: editingHistory || ("h-" + Date.now().toString(36)),
+        date: historyDate,
+        description: historyDescription
+      };
+      var historyList = historyEvents.filter(function (item) { return item.id !== historyItem.id; });
+      if (editingHistory) {
+        var historyIndex = -1;
+        historyEvents.forEach(function (item, index) { if (item.id === editingHistory) historyIndex = index; });
+        if (historyIndex >= 0) historyList.splice(historyIndex, 0, historyItem);
+        else historyList.push(historyItem);
+      } else historyList.push(historyItem);
+      saveHistoryList(historyList, editingHistory ? "Hecho guardado." : "Hecho agregado.");
       return;
     }
     if (event.target.id === "analytics-form") {
@@ -6853,6 +6983,196 @@
     var media = page === "nosotras" ? "/api/nosotras-photos/media" : "/api/home-photos/media";
     if (file) return media + "?slot=" + encodeURIComponent(slot.id) + "&file=" + encodeURIComponent(file);
     return slot.fallback;
+  }
+
+  function historyById(id) {
+    for (var i = 0; i < historyEvents.length; i += 1) {
+      if (historyEvents[i].id === id) return historyEvents[i];
+    }
+    return null;
+  }
+
+  function historyYear(item) {
+    var date = String(item && item.date || "");
+    return /^\d{4}/.test(date) ? date.slice(0, 4) : "";
+  }
+
+  function formatHistoryDate(value) {
+    var parsed = parseIso(value);
+    return parsed ? formatDate(value) : "";
+  }
+
+  function saveHistoryList(list, message, keepForm) {
+    return api("/api/admin/history", "PUT", { events: list }).then(function (result) {
+      if (!result.ok) {
+        setStatus((result.data && result.data.error) || "No se pudo guardar la historia.");
+        return result;
+      }
+      historyEvents = result.data.events || [];
+      if (!keepForm) {
+        editingHistory = "";
+        historyFormOpen = false;
+        historyDraft = null;
+      }
+      if (message) setStatus(message);
+      if (tab === "nosotras") {
+        if (keepForm) paintHistoryRows();
+        else render();
+      }
+      return result;
+    });
+  }
+
+  function historySortState(key) {
+    if (historySort.key !== key) return "none";
+    return historySort.dir === "desc" ? "descending" : "ascending";
+  }
+
+  function historyArrow(key) {
+    var state = historySortState(key);
+    if (state === "ascending") return "↑";
+    if (state === "descending") return "↓";
+    return "↕";
+  }
+
+  function visibleHistory() {
+    var year = historyFilters.year.trim();
+    var description = foldText(historyFilters.description);
+    var filtered = historyEvents.filter(function (item) {
+      if (year && historyYear(item).indexOf(year) === -1) return false;
+      if (description && foldText(item.description).indexOf(description) === -1) return false;
+      return true;
+    });
+    if (!historySort.key) return filtered;
+    var key = historySort.key;
+    var dir = historySort.dir === "desc" ? -1 : 1;
+    return filtered.slice().sort(function (a, b) {
+      var aRaw = key === "year" ? historyYear(a) : key === "date" ? String(a.date || "") : String(a.description || "");
+      var bRaw = key === "year" ? historyYear(b) : key === "date" ? String(b.date || "") : String(b.description || "");
+      return String(aRaw).localeCompare(String(bRaw), "es", { sensitivity: "base", numeric: true }) * dir;
+    });
+  }
+
+  function historyFormHtml() {
+    var current = editingHistory ? historyById(editingHistory) : null;
+    var draft = historyDraft || {};
+    var date = draft.date != null ? draft.date : (current ? current.date : "");
+    var description = draft.description != null ? draft.description : (current ? current.description : "");
+    return "<form id=\"history-form\" class=\"form-grid history-form\">" +
+      "<h2 class=\"wide\">" + (editingHistory ? "Editar hecho" : "Nuevo hecho histórico") + "</h2>" +
+      "<p class=\"field-hint wide\">La página Nosotras muestra el año de la fecha y la descripción en la línea de tiempo.</p>" +
+      "<p id=\"history-error\" class=\"form-error wide\" role=\"alert\" hidden></p>" +
+      "<label class=\"field\">Fecha del hecho<input name=\"date\" type=\"date\" required value=\"" + escapeHtml(date) + "\"></label>" +
+      "<label class=\"field wide\">Descripción<textarea name=\"description\" required maxlength=\"500\" rows=\"3\" placeholder=\"Qué pasó en esa fecha\">" + escapeHtml(description) + "</textarea></label>" +
+      "<div class=\"admin-actions wide\"><button class=\"btn\" type=\"submit\">" + (editingHistory ? "Guardar hecho" : "Agregar hecho") + "</button><button class=\"btn btn-ghost\" type=\"button\" id=\"cancel-history\">Cancelar</button></div>" +
+      "</form>";
+  }
+
+  function historyRows() {
+    var shown = visibleHistory();
+    if (!historyEvents.length) return "<tr><td colspan=\"5\">Todavía no hay hechos históricos.</td></tr>";
+    if (!shown.length) return "<tr><td colspan=\"5\">Ningún hecho coincide con el filtro.</td></tr>";
+    return shown.map(function (item) {
+      var selected = selectedHistory[item.id] ? " checked" : "";
+      var mover = "<span class=\"benefit-drag\" draggable=\"true\" data-drag-partner=\"history\" data-partner-id=\"" + escapeHtml(item.id) + "\" role=\"button\" tabindex=\"0\" title=\"Arrastrar para mover\" aria-label=\"Mover " + escapeHtml(historyYear(item)) + "\">" + dragIcon + "</span>";
+      return "<tr data-partner-row=\"history\" data-partner-id=\"" + escapeHtml(item.id) + "\"" + (selectedHistory[item.id] ? " class=\"is-selected\"" : "") + ">" +
+        "<td class=\"benefit-check\"><span class=\"benefit-check-tools\">" + mover + "<input type=\"checkbox\" data-select-history=\"" + escapeHtml(item.id) + "\" aria-label=\"Seleccionar " + escapeHtml(historyYear(item)) + "\"" + selected + "></span></td>" +
+        "<td>" + escapeHtml(historyYear(item)) + "</td>" +
+        "<td>" + escapeHtml(formatHistoryDate(item.date)) + "</td>" +
+        "<td class=\"history-copy\">" + escapeHtml(item.description) + "</td>" +
+        "<td><div class=\"benefit-actions\">" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-move-history=\"" + escapeHtml(item.id) + "\" data-move-dir=\"-1\">Subir</button>" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-move-history=\"" + escapeHtml(item.id) + "\" data-move-dir=\"1\">Bajar</button>" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-edit-history=\"" + escapeHtml(item.id) + "\">Editar</button>" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-remove-history=\"" + escapeHtml(item.id) + "\">Quitar</button>" +
+        "</div></td></tr>";
+    }).join("");
+  }
+
+  function syncHistorySelection() {
+    var shown = visibleHistory();
+    var shownSelected = shown.filter(function (item) { return selectedHistory[item.id]; }).length;
+    var all = document.getElementById("history-select-all");
+    if (all) {
+      all.checked = shown.length > 0 && shownSelected === shown.length;
+      all.indeterminate = shownSelected > 0 && shownSelected < shown.length;
+      all.disabled = shown.length === 0;
+    }
+    var count = Object.keys(selectedHistory).filter(function (id) { return historyById(id); }).length;
+    var bulk = document.getElementById("history-bulk-delete");
+    if (bulk) {
+      bulk.disabled = count === 0;
+      bulk.textContent = count ? "Quitar seleccionados (" + count + ")" : "Quitar seleccionados";
+    }
+  }
+
+  function paintHistoryRows() {
+    var body = document.getElementById("history-rows");
+    if (!body) return;
+    body.innerHTML = historyRows();
+    syncHistorySelection();
+    document.querySelectorAll("[data-history-sort]").forEach(function (button) {
+      var key = button.getAttribute("data-history-sort");
+      var cell = button.closest("th");
+      if (cell) cell.setAttribute("aria-sort", historySortState(key));
+      var arrow = button.querySelector(".roster-arrow");
+      if (arrow) arrow.textContent = historyArrow(key);
+    });
+  }
+
+  function historySection() {
+    var yearFilter = "<input class=\"roster-filter\" data-history-filter=\"year\" type=\"search\" placeholder=\"Filtrar\" aria-label=\"Filtrar año\" value=\"" + escapeHtml(historyFilters.year) + "\">";
+    var descriptionFilter = "<input class=\"roster-filter\" data-history-filter=\"description\" type=\"search\" placeholder=\"Filtrar\" aria-label=\"Filtrar descripción\" value=\"" + escapeHtml(historyFilters.description) + "\">";
+    function head(key, label, control) {
+      var filtered = String(historyFilters[key] || "").trim() !== "";
+      return "<th" + (filtered ? " class=\"is-filtered\"" : "") + " aria-sort=\"" + historySortState(key) + "\"><button type=\"button\" class=\"roster-sort\" data-history-sort=\"" + key + "\"><span>" + label + "</span><span class=\"roster-arrow\" aria-hidden=\"true\">" + historyArrow(key) + "</span></button>" + control + "</th>";
+    }
+    return "<section class=\"history-admin panel-card\">" +
+      "<h2>Historia</h2>" +
+      "<p>Estos hechos aparecen en la línea de tiempo de Nosotras. Arrastra el icono o usa Subir y Bajar para cambiar el orden.</p>" +
+      "<div class=\"admin-actions\"><button class=\"btn\" type=\"button\" id=\"add-history\"" + (historyFormOpen ? " hidden" : "") + ">Agregar hecho</button>" +
+      "<button class=\"btn btn-ghost\" type=\"button\" id=\"history-bulk-delete\" disabled>Quitar seleccionados</button></div>" +
+      (historyFormOpen ? historyFormHtml() : "") +
+      "<div class=\"benefit-table-wrap\"><table class=\"benefit-table history-table\"><thead><tr>" +
+      "<th class=\"benefit-check\"><input type=\"checkbox\" id=\"history-select-all\" aria-label=\"Seleccionar los hechos visibles\"></th>" +
+      head("year", "Año", yearFilter) +
+      head("date", "Fecha", "") +
+      head("description", "Descripción", descriptionFilter) +
+      "<th>Acciones</th></tr></thead><tbody id=\"history-rows\">" + historyRows() + "</tbody></table></div></section>";
+  }
+
+  function openHistoryForm(id) {
+    var current = id ? historyById(id) : null;
+    if (id && !current) return;
+    historyFormOpen = true;
+    editingHistory = id || "";
+    historyDraft = {
+      date: current ? current.date : "",
+      description: current ? current.description : ""
+    };
+    render();
+    var form = document.getElementById("history-form");
+    if (form) form.scrollIntoView({ block: "nearest" });
+  }
+
+  function setHistoryError(message) {
+    var error = document.getElementById("history-error");
+    if (!error) return;
+    error.hidden = !message;
+    error.textContent = message || "";
+  }
+
+  function moveHistoryItem(id, dir) {
+    var index = -1;
+    historyEvents.forEach(function (item, i) { if (item.id === id) index = i; });
+    if (index < 0) return;
+    var nextIndex = index + dir;
+    if (nextIndex < 0 || nextIndex >= historyEvents.length) return;
+    var next = historyEvents.slice();
+    var moved = next.splice(index, 1)[0];
+    next.splice(nextIndex, 0, moved);
+    historyEvents = next;
+    saveHistoryList(historyEvents, "Orden actualizado.", true);
   }
 
   function homePhotosSection(page) {

@@ -31,6 +31,7 @@ const TEAM_MEDIA = path.join(DATA, "team-media");
 const HOME_PHOTOS_FILE = path.join(DATA, "home-photos.json");
 const PAGE_PHOTO_FILE = path.join(DATA, "page-photos.json");
 const PAGE_MEDIA = path.join(DATA, "page-media");
+const HISTORY_FILE = path.join(DATA, "history.json");
 const PAGE_PHOTO_SLOTS = {
   inicio: ["hero", "welcome", "skills", "exposure"],
   nosotras: ["family", "manager"]
@@ -675,6 +676,31 @@ function sponsorFilePath(id, file) {
 
 function storedSponsors() {
   const stored = readJson(SPONSORS_FILE, []);
+  return Array.isArray(stored) ? stored : [];
+}
+
+function validHistory(list) {
+  if (!Array.isArray(list) || list.length > 120) return null;
+  const seen = {};
+  const events = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const item = list[i];
+    if (!item || typeof item !== "object") return null;
+    let id = cleanText(item.id, 40);
+    if (!ID.test(id) || seen[id]) id = "h-" + crypto.randomBytes(6).toString("hex");
+    if (seen[id]) return null;
+    const date = cleanDate(item.date);
+    if (!date) return null;
+    const description = cleanText(item.description, 500).replace(/\s+/g, " ");
+    if (!description) return null;
+    seen[id] = true;
+    events.push({ id: id, date: date, description: description });
+  }
+  return events;
+}
+
+function storedHistory() {
+  const stored = readJson(HISTORY_FILE, []);
   return Array.isArray(stored) ? stored : [];
 }
 
@@ -1689,6 +1715,9 @@ async function handleApi(req, res, pathname) {
     });
     return sendJson(res, 200, { sponsors: sponsors });
   }
+  if (req.method === "GET" && pathname === "/api/history") {
+    return sendJson(res, 200, { events: storedHistory() });
+  }
   if ((req.method === "GET" || req.method === "HEAD") && pathname === "/api/sponsors/media") {
     const query = new URL(req.url, "http://127.0.0.1").searchParams;
     const id = cleanText(query.get("id"), 40);
@@ -1823,6 +1852,14 @@ async function handleApi(req, res, pathname) {
     if (!full) return sendJson(res, 400, { error: "No se pudo quitar la foto." });
     if (fs.existsSync(full) && fs.statSync(full).isFile()) fs.unlinkSync(full);
     return sendJson(res, 200, { ok: true });
+  }
+  if (req.method === "GET" && pathname === "/api/admin/history") return sendJson(res, 200, { events: storedHistory() });
+  if (req.method === "PUT" && pathname === "/api/admin/history") {
+    const body = await readBody(req);
+    const events = validHistory(body.events);
+    if (!events) return sendJson(res, 400, { error: "Revisa la fecha y la descripción del hecho." });
+    writeJson(HISTORY_FILE, events);
+    return sendJson(res, 200, { events: events });
   }
   if (req.method === "GET" && pathname === "/api/admin/sponsors") return sendJson(res, 200, { sponsors: storedSponsors() });
   if (req.method === "PUT" && pathname === "/api/admin/sponsors") {
