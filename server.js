@@ -18,6 +18,8 @@ const SETTINGS_FILE = path.join(DATA, "site-settings.json");
 const PLAYERS_FILE = path.join(DATA, "players.json");
 const ROSTER_FILE = path.join(DATA, "roster.json");
 const PHOTO_DIR = path.join(DATA, "player-photos");
+const PAYMENT_PROOF_DIR = path.join(DATA, "payment-proofs");
+const PAYMENT_STATUSES = ["pending", "approved", "sentBack"];
 const EVENT_MEDIA = path.join(DATA, "event-media");
 const TEMPLATE_FILE = path.join(DATA, "roster-template.xlsx");
 const EVENTS_FILE = path.join(DATA, "events.json");
@@ -34,6 +36,7 @@ const PAGE_MEDIA = path.join(DATA, "page-media");
 const HISTORY_FILE = path.join(DATA, "history.json");
 const STORE_PRICES_FILE = path.join(DATA, "store-prices.json");
 const STORE_PRICE_KEYS = ["inscripcion", "mensualidad", "entrenamiento", "competencia"];
+const MEMBER_AUTH_FILE = path.join(DATA, "member-auth.json");
 const PAGE_PHOTO_SLOTS = {
   inicio: ["hero", "welcome", "skills", "exposure"],
   nosotras: ["family", "manager"]
@@ -43,7 +46,7 @@ const IDLE_MS = 30 * 60 * 1000;
 const LOCK_MS = 15 * 60 * 1000;
 const MAX_FAILS = 5;
 const SCRYPT = { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
-const PAGE_IDS = ["inicio", "sedes", "plantilla", "nosotras", "patrocinadores", "beneficios", "tienda", "eventos", "torneos"];
+const PAGE_IDS = ["inicio", "sedes", "plantilla", "nosotras", "patrocinadores", "beneficios", "tienda", "eventos", "torneos", "members"];
 const PUBLIC_PAGES = {
   "/": "inicio",
   "/index.html": "inicio",
@@ -62,7 +65,9 @@ const PUBLIC_PAGES = {
   "/eventos": "eventos",
   "/eventos.html": "eventos",
   "/torneos": "torneos",
-  "/torneos.html": "torneos"
+  "/torneos.html": "torneos",
+  "/members": "members",
+  "/members.html": "members"
 };
 const FILES = {
   "/": "index.html",
@@ -74,6 +79,7 @@ const FILES = {
   "/tienda": "tienda.html",
   "/eventos": "eventos.html",
   "/torneos": "torneos.html",
+  "/members": "members.html",
   "/GFCCaliAdmin": "GFCCaliAdmin.html"
 };
 const TYPES = {
@@ -98,6 +104,7 @@ const VIDEO_NAME = /^[a-f0-9]{16}\.(mp4|webm)$/;
 const STATUSES = ["active", "paymentApproval", "fullRide", "suspended", "pending", "late"];
 
 const sessions = new Map();
+const memberSessions = new Map();
 const loginAttempts = new Map();
 const loginTickets = new Map();
 const totpPending = new Map();
@@ -240,6 +247,12 @@ function sessionCookie(id, req, clear) {
   return "gfc_session=" + (clear ? "" : id) + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=" + age + secure;
 }
 
+function memberCookie(id, req, clear) {
+  const secure = req.socket.encrypted ? "; Secure" : "";
+  const age = clear ? 0 : Math.floor(SESSION_MS / 1000);
+  return "gfc_member=" + (clear ? "" : id) + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=" + age + secure;
+}
+
 function getSession(req) {
   const id = cookies(req).gfc_session;
   if (!id || !sessions.has(id)) return null;
@@ -251,6 +264,26 @@ function getSession(req) {
   }
   session.seen = now;
   return session;
+}
+
+function getMemberSession(req) {
+  const id = cookies(req).gfc_member;
+  if (!id || !memberSessions.has(id)) return null;
+  const session = memberSessions.get(id);
+  const now = Date.now();
+  if (now - session.created > SESSION_MS || now - session.seen > IDLE_MS) {
+    memberSessions.delete(id);
+    return null;
+  }
+  session.seen = now;
+  return session;
+}
+
+function memberCsrfOk(req, session) {
+  const sent = String(req.headers["x-csrf-token"] || "");
+  const a = Buffer.from(sent);
+  const b = Buffer.from(session.csrf);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 function csrfOk(req, session) {
@@ -497,6 +530,95 @@ function playerPhotoDir(id) {
   const relative = path.relative(PHOTO_DIR, dir);
   if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return null;
   return dir;
+}
+
+function paymentProofDir(id) {
+  if (!ID.test(id)) return null;
+  const dir = path.resolve(PAYMENT_PROOF_DIR, id);
+  const relative = path.relative(PAYMENT_PROOF_DIR, dir);
+  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return null;
+  return dir;
+}
+
+function cleanPaymentAmount(value) {
+  const digits = String(value == null ? "" : value).replace(/[^\d]/g, "");
+  if (!digits) return "";
+  if (digits.length > 9) return null;
+  const amount = Number(digits);
+  if (!Number.isFinite(amount) || amount < 1) return null;
+  return String(amount);
+}
+
+function cleanPaymentStatus(value) {
+  const text = cleanText(value, 20);
+  return PAYMENT_STATUSES.indexOf(text) >= 0 ? text : "pending";
+}
+
+function cleanIsoDateTime(value) {
+  const text = cleanText(value, 40);
+  if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:?\d{2})?)?$/.test(text)) return "";
+  const stamp = Date.parse(text);
+  if (!Number.isFinite(stamp)) return "";
+  return new Date(stamp).toISOString();
+}
+
+function cleanPayments(value) {
+  if (!Array.isArray(value)) return [];
+  const list = [];
+  value.forEach(function (item) {
+    if (!item || typeof item !== "object") return;
+    const id = cleanText(item.id, 40);
+    if (!ID.test(id)) return;
+    const amount = cleanPaymentAmount(item.amount);
+    if (amount === null) return;
+    const proof = cleanText(item.proof, 24);
+    if (proof && !PHOTO_NAME.test(proof)) return;
+    const submittedAt = cleanIsoDateTime(item.submittedAt) || (cleanDate(item.submittedAt) ? cleanDate(item.submittedAt) + "T12:00:00.000Z" : "");
+    if (!submittedAt) return;
+    list.push({
+      id: id,
+      submittedAt: submittedAt,
+      amount: amount || "",
+      notes: cleanNotes(item.notes).slice(0, 8000),
+      proof: proof || "",
+      status: cleanPaymentStatus(item.status),
+      approvalNote: cleanText(item.approvalNote, 200)
+    });
+  });
+  return list.slice(0, 100);
+}
+
+function publicPayments(player) {
+  return cleanPayments(player && player.payments).map(function (item) {
+    return {
+      id: item.id,
+      submittedAt: item.submittedAt,
+      amount: item.amount,
+      notes: item.notes,
+      proof: item.proof,
+      status: item.status,
+      approvalNote: item.approvalNote || ""
+    };
+  });
+}
+
+function findPayment(player, paymentId) {
+  const list = cleanPayments(player && player.payments);
+  const id = cleanText(paymentId, 40);
+  for (let i = 0; i < list.length; i += 1) {
+    if (list[i].id === id) return { index: i, payment: list[i], payments: list };
+  }
+  return { index: -1, payment: null, payments: list };
+}
+
+function unlinkPaymentProof(playerId, filename) {
+  if (!filename) return;
+  const dir = paymentProofDir(playerId);
+  if (!dir || !PHOTO_NAME.test(filename)) return;
+  const full = path.join(dir, filename);
+  if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+    try { fs.unlinkSync(full); } catch (error) {}
+  }
 }
 
 function blankPagePhotos(page) {
@@ -765,6 +887,322 @@ function storedStorePrices() {
     prices[key] = amount == null ? defaults[key] : amount;
   });
   return prices;
+}
+
+function readMemberAuth() {
+  const stored = readJson(MEMBER_AUTH_FILE, {});
+  return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+}
+
+function writeMemberAuth(auth) {
+  writeJson(MEMBER_AUTH_FILE, auth && typeof auth === "object" ? auth : {});
+}
+
+function syncMemberAuth(players) {
+  const auth = readMemberAuth();
+  const ids = {};
+  (Array.isArray(players) ? players : []).forEach(function (item) {
+    if (item && item.id) ids[item.id] = true;
+  });
+  let changed = false;
+  Object.keys(auth).forEach(function (id) {
+    if (!ids[id]) {
+      delete auth[id];
+      changed = true;
+    }
+  });
+  if (changed) writeMemberAuth(auth);
+}
+
+const MEMBER_TEMP_MS = 2 * 60 * 60 * 1000;
+const MEMBER_PASS_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+
+function generateMemberPassword() {
+  let pass = "";
+  for (let i = 0; i < 10; i += 1) {
+    pass += MEMBER_PASS_CHARS[crypto.randomInt(0, MEMBER_PASS_CHARS.length)];
+  }
+  return pass;
+}
+
+function memberAuthMeta(record, now) {
+  const current = now || Date.now();
+  if (!record || typeof record !== "object") {
+    return { memberAccess: false, memberPasswordExpiresAt: null, memberPasswordRevealable: false };
+  }
+  const expiresAt = Number(record.expiresAt);
+  const temp = record.temp === true && Number.isFinite(expiresAt);
+  if (temp && expiresAt <= current) {
+    return { memberAccess: false, memberPasswordExpiresAt: null, memberPasswordRevealable: false };
+  }
+  return {
+    memberAccess: true,
+    memberPasswordExpiresAt: temp ? expiresAt : null,
+    memberPasswordRevealable: temp && Boolean(record.tempPlain)
+  };
+}
+
+function pruneMemberAuthRecord(playerId, auth) {
+  const record = auth[playerId];
+  if (!record) return false;
+  const expiresAt = Number(record.expiresAt);
+  if (record.temp === true && Number.isFinite(expiresAt) && expiresAt <= Date.now()) {
+    delete auth[playerId];
+    return true;
+  }
+  return false;
+}
+
+function setMemberPasswordRecord(playerId, password, options) {
+  const id = cleanText(playerId, 40);
+  const pass = String(password || "");
+  const opts = options || {};
+  if (!ID.test(id)) return { error: "No se encontró la jugadora." };
+  if (pass.length < 8 || pass.length > 128) return { error: "La contraseña Members necesita entre 8 y 128 caracteres." };
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(pass, salt, 32, SCRYPT);
+  const auth = readMemberAuth();
+  const record = {
+    salt: salt.toString("hex"),
+    hash: hash.toString("hex"),
+    n: SCRYPT.N,
+    r: SCRYPT.r,
+    p: SCRYPT.p
+  };
+  if (opts.temporary) {
+    record.temp = true;
+    record.tempPlain = pass;
+    record.expiresAt = Date.now() + MEMBER_TEMP_MS;
+  }
+  auth[id] = record;
+  writeMemberAuth(auth);
+  return {
+    ok: true,
+    password: opts.temporary ? pass : undefined,
+    expiresAt: record.expiresAt || null,
+    memberAccess: true,
+    memberPasswordRevealable: Boolean(opts.temporary)
+  };
+}
+
+function generateMemberPasswordRecord(playerId) {
+  return setMemberPasswordRecord(playerId, generateMemberPassword(), { temporary: true });
+}
+
+function revealMemberPassword(playerId) {
+  const id = cleanText(playerId, 40);
+  if (!ID.test(id)) return { error: "No se encontró la jugadora." };
+  const auth = readMemberAuth();
+  if (pruneMemberAuthRecord(id, auth)) writeMemberAuth(auth);
+  const record = auth[id];
+  const meta = memberAuthMeta(record);
+  if (!meta.memberPasswordRevealable) {
+    return {
+      ok: true,
+      password: null,
+      expiresAt: meta.memberPasswordExpiresAt,
+      memberAccess: meta.memberAccess,
+      memberPasswordRevealable: false
+    };
+  }
+  return {
+    ok: true,
+    password: String(record.tempPlain || ""),
+    expiresAt: meta.memberPasswordExpiresAt,
+    memberAccess: true,
+    memberPasswordRevealable: true
+  };
+}
+
+function consumeMemberTempPassword(playerId) {
+  const id = cleanText(playerId, 40);
+  if (!ID.test(id)) return;
+  const auth = readMemberAuth();
+  const record = auth[id];
+  if (!record || record.temp !== true) return;
+  const expiresAt = Number(record.expiresAt);
+  if (Number.isFinite(expiresAt) && expiresAt <= Date.now()) {
+    delete auth[id];
+    writeMemberAuth(auth);
+    return;
+  }
+  delete record.temp;
+  delete record.tempPlain;
+  delete record.expiresAt;
+  auth[id] = record;
+  writeMemberAuth(auth);
+}
+
+function ageFromBirthdate(value) {
+  const date = cleanDate(value);
+  if (!date) return "";
+  const parts = date.split("-").map(Number);
+  const birth = new Date(parts[0], parts[1] - 1, parts[2]);
+  if (Number.isNaN(birth.getTime())) return "";
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const month = today.getMonth() - birth.getMonth();
+  if (month < 0 || (month === 0 && today.getDate() < birth.getDate())) age -= 1;
+  if (!Number.isInteger(age) || age < 1 || age > 120) return "";
+  return age;
+}
+
+function storedRoster() {
+  const stored = readJson(ROSTER_FILE, []);
+  return Array.isArray(stored) ? stored : [];
+}
+
+function findPlayerByDocument(documentId) {
+  const doc = cleanText(documentId, 40);
+  if (!doc) return null;
+  const matches = storedRoster().filter(function (item) {
+    return item && cleanText(item.documentId, 40) === doc;
+  });
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function findPlayerById(id) {
+  const playerId = cleanText(id, 40);
+  if (!ID.test(playerId)) return null;
+  return storedRoster().filter(function (item) { return item && item.id === playerId; })[0] || null;
+}
+
+const VIP_CARD_STATUSES = {
+  active: true,
+  late: true,
+  paymentApproval: true,
+  fullRide: true
+};
+
+function vipCardEligible(status) {
+  return VIP_CARD_STATUSES[String(status == null ? "" : status).trim()] === true;
+}
+
+function publicMemberProfile(player) {
+  const photos = cleanPhotos(player && player.photos);
+  const status = cleanStatus(player && player.status);
+  return {
+    name: player.name || "",
+    nickname: player.nickname || "",
+    phone: player.phone || "",
+    birthdate: player.birthdate || "",
+    country: player.country || "",
+    city: player.city || "",
+    category: player.category || "",
+    sede: player.sede || "",
+    extra: player.extra || "",
+    position: player.position || "",
+    shirtNumber: player.shirtNumber || "",
+    shirtSize: player.shirtSize || "",
+    shortSize: player.shortSize || "",
+    shoeSize: player.shoeSize || "",
+    photo: photos[0] || "",
+    documentId: cleanText(player && player.documentId, 40),
+    status: status,
+    vipCardEligible: vipCardEligible(status),
+    payments: publicPayments(player)
+  };
+}
+
+function withMemberAccess(players) {
+  const auth = readMemberAuth();
+  let changed = false;
+  const list = (Array.isArray(players) ? players : []).map(function (item) {
+    const copy = Object.assign({}, item);
+    if (item && item.id && pruneMemberAuthRecord(item.id, auth)) changed = true;
+    const meta = memberAuthMeta(auth[item && item.id]);
+    copy.memberAccess = meta.memberAccess;
+    copy.memberPasswordExpiresAt = meta.memberPasswordExpiresAt;
+    copy.memberPasswordRevealable = meta.memberPasswordRevealable;
+    return copy;
+  });
+  if (changed) writeMemberAuth(auth);
+  return list;
+}
+
+async function memberPasswordMatches(playerId, password) {
+  const auth = readMemberAuth();
+  if (pruneMemberAuthRecord(playerId, auth)) writeMemberAuth(auth);
+  const record = auth[playerId];
+  const pass = String(password || "");
+  if (!record || pass.length < 1 || pass.length > 128) {
+    await scryptKey("contrasena-de-relleno", DUMMY_SALT, SCRYPT);
+    return false;
+  }
+  const meta = memberAuthMeta(record);
+  if (!meta.memberAccess) {
+    await scryptKey("contrasena-de-relleno", DUMMY_SALT, SCRYPT);
+    return false;
+  }
+  const salt = Buffer.from(record.salt, "hex");
+  const expected = Buffer.from(record.hash, "hex");
+  const actual = await scryptKey(pass, salt, { n: record.n, r: record.r, p: record.p });
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+}
+
+function startMemberSession(req, res, player) {
+  consumeMemberTempPassword(player.id);
+  const id = crypto.randomBytes(32).toString("hex");
+  const csrf = crypto.randomBytes(32).toString("hex");
+  const now = Date.now();
+  memberSessions.set(id, { id: id, playerId: player.id, csrf: csrf, created: now, seen: now });
+  sendJson(res, 200, {
+    csrf: csrf,
+    profile: publicMemberProfile(player)
+  }, { "Set-Cookie": memberCookie(id, req) });
+}
+
+async function memberLogin(req, res) {
+  if (!sameOrigin(req)) return sendJson(res, 403, { error: "Solicitud rechazada." });
+  const ip = clientIp(req);
+  if (locked(ip)) return sendJson(res, 429, { error: "Demasiados intentos. Espera unos minutos." });
+  const body = await readBody(req);
+  const documentId = cleanText(body.documentId, 40);
+  const password = String(body.password || "");
+  if (!documentId || password.length < 1 || password.length > 128) {
+    markFailure(ip);
+    return sendJson(res, 401, { error: "Documento o contraseña incorrectos." });
+  }
+  const player = findPlayerByDocument(documentId);
+  const ok = player ? await memberPasswordMatches(player.id, password) : await memberPasswordMatches("", password);
+  if (!player || !ok) {
+    markFailure(ip);
+    return sendJson(res, 401, { error: "Documento o contraseña incorrectos." });
+  }
+  loginAttempts.delete(ip);
+  return startMemberSession(req, res, player);
+}
+
+function memberLogout(req, res) {
+  const session = getMemberSession(req);
+  if (session) memberSessions.delete(session.id);
+  sendJson(res, 200, { ok: true }, { "Set-Cookie": memberCookie("", req, true) });
+}
+
+function applyMemberProfile(player, body) {
+  if (!player || !body || typeof body !== "object") return { error: "Revisa los datos del perfil." };
+  const name = cleanText(body.name, 80).replace(/\s+/g, " ");
+  if (!name) return { error: "Escribe tu nombre completo." };
+  const birthdate = cleanDate(body.birthdate);
+  let age = player.age;
+  if (birthdate) {
+    age = ageFromBirthdate(birthdate);
+    if (age === "") return { error: "Revisa la fecha de nacimiento." };
+    if (age < 18) return { error: "Debes tener al menos 18 años." };
+  }
+  const next = Object.assign({}, player, {
+    name: name,
+    nickname: cleanText(body.nickname, 40),
+    phone: cleanText(body.phone, 40),
+    birthdate: birthdate || "",
+    country: cleanText(body.country, 60),
+    city: cleanText(body.city, 80),
+    shirtSize: cleanText(body.shirtSize, 10),
+    shortSize: cleanText(body.shortSize, 10),
+    shoeSize: cleanText(body.shoeSize, 10)
+  });
+  if (birthdate) next.age = age;
+  return { player: next };
 }
 
 function cleanAddress(value) {
@@ -1087,8 +1525,12 @@ function validRoster(list) {
     if (ids.has(id)) return null;
     const name = cleanText(item.name, 80).replace(/\s+/g, " ");
     if (!name) return null;
+    const birthdate = cleanDate(item.birthdate);
     let age = "";
-    if (item.age !== "" && item.age != null) {
+    if (birthdate) {
+      age = ageFromBirthdate(birthdate);
+      if (age === "") return null;
+    } else if (item.age !== "" && item.age != null) {
       const number = Number(item.age);
       if (!Number.isInteger(number) || number < 1 || number > 120) return null;
       age = number;
@@ -1114,6 +1556,7 @@ function validRoster(list) {
       shoeSize: cleanText(item.shoeSize, 10),
       position: position,
       age: age,
+      birthdate: birthdate || "",
       country: cleanText(item.country, 60),
       city: cleanText(item.city, 80),
       phone: cleanText(item.phone, 40),
@@ -1139,7 +1582,8 @@ function validRoster(list) {
       gkKicking: ratings.gkKicking,
       gkSpeed: ratings.gkSpeed,
       notes: cleanNotes(item.notes),
-      photos: cleanPhotos(item.photos)
+      photos: cleanPhotos(item.photos),
+      payments: cleanPayments(item.payments)
     });
   }
   return players;
@@ -1741,6 +2185,171 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { username: session.username, csrf: session.csrf, totpEnabled: Boolean(authRecord.totpEnabled) });
   }
 
+  if (req.method === "POST" && pathname === "/api/member/login") {
+    const type = String(req.headers["content-type"] || "");
+    if (!type.includes("application/json")) return sendJson(res, 415, { error: "Solicitud rechazada." });
+    return memberLogin(req, res);
+  }
+  if (req.method === "POST" && pathname === "/api/member/logout") {
+    if (!sameOrigin(req)) return sendJson(res, 403, { error: "Solicitud rechazada." });
+    return memberLogout(req, res);
+  }
+  if (req.method === "GET" && pathname === "/api/member/me") {
+    const member = getMemberSession(req);
+    if (!member) return sendJson(res, 401, { error: "Debes iniciar sesión." });
+    const player = findPlayerById(member.playerId);
+    if (!player) {
+      memberSessions.delete(member.id);
+      return sendJson(res, 401, { error: "Debes iniciar sesión." }, { "Set-Cookie": memberCookie("", req, true) });
+    }
+    return sendJson(res, 200, { csrf: member.csrf, profile: publicMemberProfile(player) });
+  }
+  if (req.method === "PUT" && pathname === "/api/member/profile") {
+    const member = getMemberSession(req);
+    if (!member) return sendJson(res, 401, { error: "Debes iniciar sesión." });
+    const type = String(req.headers["content-type"] || "");
+    if (!type.includes("application/json")) return sendJson(res, 415, { error: "Solicitud rechazada." });
+    if (!sameOrigin(req) || !memberCsrfOk(req, member)) return sendJson(res, 403, { error: "Solicitud rechazada." });
+    const body = await readBody(req);
+    const roster = storedRoster();
+    const index = roster.findIndex(function (item) { return item && item.id === member.playerId; });
+    if (index < 0) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+    const updated = applyMemberProfile(roster[index], body);
+    if (updated.error) return sendJson(res, 400, { error: updated.error });
+    roster[index] = updated.player;
+    writeJson(ROSTER_FILE, roster);
+    return sendJson(res, 200, { profile: publicMemberProfile(updated.player) });
+  }
+  if (req.method === "POST" && pathname === "/api/member/photo") {
+    const member = getMemberSession(req);
+    if (!member) return sendJson(res, 401, { error: "Debes iniciar sesión." });
+    const type = String(req.headers["content-type"] || "");
+    if (!type.includes("application/json")) return sendJson(res, 415, { error: "Solicitud rechazada." });
+    if (!sameOrigin(req) || !memberCsrfOk(req, member)) return sendJson(res, 403, { error: "Solicitud rechazada." });
+    const body = await readBody(req, 5000000);
+    const roster = storedRoster();
+    const index = roster.findIndex(function (item) { return item && item.id === member.playerId; });
+    if (index < 0) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+    const dir = playerPhotoDir(member.playerId);
+    if (!dir) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+    const raw = String(body.data || "").replace(/\s/g, "");
+    const base64 = raw.indexOf(",") >= 0 ? raw.split(",").pop() : raw;
+    if (!/^[A-Za-z0-9+/=]+$/.test(base64)) return sendJson(res, 400, { error: "La foto no se pudo leer." });
+    const buffer = Buffer.from(base64, "base64");
+    if (buffer.length < 32 || buffer.length > 2500000) return sendJson(res, 400, { error: "La foto debe pesar menos de 2.5 MB." });
+    const kind = imageKind(buffer);
+    if (!kind) return sendJson(res, 400, { error: "La foto debe ser JPG, PNG o WebP." });
+    const filename = crypto.randomBytes(8).toString("hex") + "." + kind;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, filename), buffer);
+    const current = cleanPhotos(roster[index].photos);
+    const previous = current[0];
+    const photos = [filename].concat(current.filter(function (name) { return name !== filename; })).slice(0, 5);
+    roster[index] = Object.assign({}, roster[index], { photos: photos });
+    writeJson(ROSTER_FILE, roster);
+    syncRosterPhotos(roster);
+    if (previous && previous !== filename) {
+      const old = path.join(dir, previous);
+      if (fs.existsSync(old) && fs.statSync(old).isFile() && photos.indexOf(previous) === -1) {
+        try { fs.unlinkSync(old); } catch (error) {}
+      }
+    }
+    return sendJson(res, 200, { profile: publicMemberProfile(roster[index]) });
+  }
+  if ((req.method === "GET" || req.method === "HEAD") && pathname === "/api/member/photo") {
+    const member = getMemberSession(req);
+    if (!member) return sendJson(res, 401, { error: "Debes iniciar sesión." });
+    const query = new URL(req.url, "http://127.0.0.1").searchParams;
+    const file = cleanText(query.get("file"), 24);
+    const player = findPlayerById(member.playerId);
+    const photos = cleanPhotos(player && player.photos);
+    if (!player || !PHOTO_NAME.test(file) || photos.indexOf(file) === -1) return sendJson(res, 404, { error: "No encontrada." });
+    const dir = playerPhotoDir(member.playerId);
+    const full = dir ? path.join(dir, file) : null;
+    if (!full || !fs.existsSync(full) || !fs.statSync(full).isFile()) return sendJson(res, 404, { error: "No encontrada." });
+    const kind = path.extname(file).slice(1);
+    const type = kind === "png" ? "image/png" : kind === "webp" ? "image/webp" : "image/jpeg";
+    return sendMedia(req, res, full, type, "private, no-store");
+  }
+  if (req.method === "POST" && pathname === "/api/member/payment") {
+    const member = getMemberSession(req);
+    if (!member) return sendJson(res, 401, { error: "Debes iniciar sesión." });
+    const type = String(req.headers["content-type"] || "");
+    if (!type.includes("application/json")) return sendJson(res, 415, { error: "Solicitud rechazada." });
+    if (!sameOrigin(req) || !memberCsrfOk(req, member)) return sendJson(res, 403, { error: "Solicitud rechazada." });
+    const body = await readBody(req, 5000000);
+    const roster = storedRoster();
+    const index = roster.findIndex(function (item) { return item && item.id === member.playerId; });
+    if (index < 0) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+    const amount = cleanPaymentAmount(body.amount);
+    if (amount === null || !amount) return sendJson(res, 400, { error: "Escribe el monto del pago." });
+    const notes = cleanNotes(body.notes).slice(0, 8000);
+    if (!eventNoteText(notes)) return sendJson(res, 400, { error: "Escribe una nota breve del pago." });
+    const found = findPayment(roster[index], body.paymentId);
+    let payments = found.payments.slice();
+    let editing = null;
+    if (found.payment) {
+      if (found.payment.status !== "sentBack") {
+        return sendJson(res, 400, { error: "Este pago ya fue enviado y no se puede editar." });
+      }
+      editing = found.payment;
+    } else {
+      const pending = payments.some(function (item) { return item.status === "pending"; });
+      if (pending) return sendJson(res, 400, { error: "Ya tienes un pago en revisión." });
+    }
+    const raw = String(body.data || "").replace(/\s/g, "");
+    let proof = editing && editing.proof ? editing.proof : "";
+    if (raw) {
+      const base64 = raw.indexOf(",") >= 0 ? raw.split(",").pop() : raw;
+      if (!/^[A-Za-z0-9+/=]+$/.test(base64)) return sendJson(res, 400, { error: "La foto del pago no se pudo leer." });
+      const buffer = Buffer.from(base64, "base64");
+      if (buffer.length < 32 || buffer.length > 2500000) return sendJson(res, 400, { error: "La foto debe pesar menos de 2.5 MB." });
+      const kind = imageKind(buffer);
+      if (!kind) return sendJson(res, 400, { error: "La foto debe ser JPG, PNG o WebP." });
+      const dir = paymentProofDir(member.playerId);
+      if (!dir) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+      const filename = crypto.randomBytes(8).toString("hex") + "." + kind;
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, filename), buffer);
+      if (editing && editing.proof && editing.proof !== filename) unlinkPaymentProof(member.playerId, editing.proof);
+      proof = filename;
+    }
+    if (!proof) return sendJson(res, 400, { error: "Sube o toma una foto del pago." });
+    const entry = {
+      id: editing ? editing.id : ("pay-" + crypto.randomBytes(8).toString("hex")),
+      submittedAt: new Date().toISOString(),
+      amount: amount,
+      notes: notes,
+      proof: proof,
+      status: "pending",
+      approvalNote: ""
+    };
+    if (editing) payments[found.index] = entry;
+    else payments.unshift(entry);
+    roster[index] = Object.assign({}, roster[index], {
+      payments: cleanPayments(payments),
+      status: "paymentApproval"
+    });
+    writeJson(ROSTER_FILE, roster);
+    return sendJson(res, 200, { profile: publicMemberProfile(roster[index]) });
+  }
+  if ((req.method === "GET" || req.method === "HEAD") && pathname === "/api/member/payment/proof") {
+    const member = getMemberSession(req);
+    if (!member) return sendJson(res, 401, { error: "Debes iniciar sesión." });
+    const query = new URL(req.url, "http://127.0.0.1").searchParams;
+    const file = cleanText(query.get("file"), 24);
+    const player = findPlayerById(member.playerId);
+    const payments = cleanPayments(player && player.payments);
+    const known = payments.some(function (item) { return item.proof === file; });
+    if (!player || !PHOTO_NAME.test(file) || !known) return sendJson(res, 404, { error: "No encontrada." });
+    const dir = paymentProofDir(member.playerId);
+    const full = dir ? path.join(dir, file) : null;
+    if (!full || !fs.existsSync(full) || !fs.statSync(full).isFile()) return sendJson(res, 404, { error: "No encontrada." });
+    const kind = path.extname(file).slice(1);
+    const type = kind === "png" ? "image/png" : kind === "webp" ? "image/webp" : "image/jpeg";
+    return sendMedia(req, res, full, type, "private, no-store");
+  }
+
   if (req.method === "GET" && pathname === "/api/tournaments") return sendJson(res, 200, publicCup());
   if ((req.method === "GET" || req.method === "HEAD") && pathname === "/api/tournaments/media") {
     const query = new URL(req.url, "http://127.0.0.1").searchParams;
@@ -2176,7 +2785,32 @@ async function handleApi(req, res, pathname) {
   }
   if (req.method === "GET" && pathname === "/api/admin/roster") {
     const stored = readJson(ROSTER_FILE, []);
-    return sendJson(res, 200, { players: withDuplicates(Array.isArray(stored) ? stored : []) });
+    return sendJson(res, 200, { players: withMemberAccess(withDuplicates(Array.isArray(stored) ? stored : [])) });
+  }
+  if (req.method === "GET" && pathname === "/api/admin/roster/member-password") {
+    const query = new URL(req.url, "http://127.0.0.1").searchParams;
+    const id = cleanText(query.get("id"), 40);
+    const known = storedRoster().some(function (item) { return item && item.id === id; });
+    if (!known) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+    const result = revealMemberPassword(id);
+    if (result.error) return sendJson(res, 400, { error: result.error });
+    return sendJson(res, 200, result);
+  }
+  if (req.method === "POST" && pathname === "/api/admin/roster/member-password") {
+    const body = await readBody(req);
+    const id = cleanText(body.id, 40);
+    const roster = storedRoster();
+    const index = roster.findIndex(function (item) { return item && item.id === id; });
+    if (index < 0) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+    const incomingDocument = cleanText(body.documentId, 40);
+    if (incomingDocument) roster[index].documentId = incomingDocument;
+    if (!cleanText(roster[index].documentId, 40)) {
+      return sendJson(res, 400, { error: "Primero escribe el documento de la jugadora para que pueda entrar a Members." });
+    }
+    if (incomingDocument) writeJson(ROSTER_FILE, roster);
+    const result = generateMemberPasswordRecord(id);
+    if (result.error) return sendJson(res, 400, { error: result.error });
+    return sendJson(res, 200, result);
   }
   if (req.method === "GET" && pathname === "/api/admin/roster/photo") {
     const query = new URL(req.url, "http://127.0.0.1").searchParams;
@@ -2217,13 +2851,73 @@ async function handleApi(req, res, pathname) {
     fs.writeFileSync(path.join(dir, filename), buffer);
     return sendJson(res, 200, { file: filename });
   }
+  if (req.method === "GET" && pathname === "/api/admin/roster/payment/proof") {
+    const query = new URL(req.url, "http://127.0.0.1").searchParams;
+    const id = cleanText(query.get("id"), 40);
+    const file = cleanText(query.get("file"), 24);
+    const player = findPlayerById(id);
+    const payments = cleanPayments(player && player.payments);
+    const known = payments.some(function (item) { return item.proof === file; });
+    const dir = paymentProofDir(id);
+    if (!player || !dir || !PHOTO_NAME.test(file) || !known) return sendJson(res, 404, { error: "No encontrada." });
+    const full = path.join(dir, file);
+    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return sendJson(res, 404, { error: "No encontrada." });
+    const kind = path.extname(file).slice(1);
+    const type = kind === "png" ? "image/png" : kind === "webp" ? "image/webp" : "image/jpeg";
+    return sendMedia(req, res, full, type, "private, no-store");
+  }
+  if (req.method === "POST" && pathname === "/api/admin/roster/payment/approve") {
+    const body = await readBody(req);
+    const id = cleanText(body.id, 40);
+    const paymentId = cleanText(body.paymentId, 40);
+    const approvalNote = cleanText(body.approvalNote, 200);
+    if (!approvalNote) return sendJson(res, 400, { error: "Escribe la nota de aprobación." });
+    const roster = storedRoster();
+    const index = roster.findIndex(function (item) { return item && item.id === id; });
+    if (index < 0) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+    const found = findPayment(roster[index], paymentId);
+    if (!found.payment) return sendJson(res, 404, { error: "No se encontró el pago." });
+    if (found.payment.status !== "pending") return sendJson(res, 400, { error: "Solo se pueden aprobar pagos en revisión." });
+    const payments = found.payments.slice();
+    payments[found.index] = Object.assign({}, found.payment, {
+      status: "approved",
+      approvalNote: approvalNote
+    });
+    roster[index] = Object.assign({}, roster[index], {
+      payments: cleanPayments(payments),
+      status: "active",
+      paidOn: uploadDate()
+    });
+    writeJson(ROSTER_FILE, roster);
+    return sendJson(res, 200, { players: withMemberAccess(withDuplicates(roster)) });
+  }
+  if (req.method === "POST" && pathname === "/api/admin/roster/payment/send-back") {
+    const body = await readBody(req);
+    const id = cleanText(body.id, 40);
+    const paymentId = cleanText(body.paymentId, 40);
+    const roster = storedRoster();
+    const index = roster.findIndex(function (item) { return item && item.id === id; });
+    if (index < 0) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+    const found = findPayment(roster[index], paymentId);
+    if (!found.payment) return sendJson(res, 404, { error: "No se encontró el pago." });
+    if (found.payment.status !== "pending") return sendJson(res, 400, { error: "Solo se pueden devolver pagos en revisión." });
+    const payments = found.payments.slice();
+    payments[found.index] = Object.assign({}, found.payment, { status: "sentBack" });
+    roster[index] = Object.assign({}, roster[index], {
+      payments: cleanPayments(payments),
+      status: "late"
+    });
+    writeJson(ROSTER_FILE, roster);
+    return sendJson(res, 200, { players: withMemberAccess(withDuplicates(roster)) });
+  }
   if (req.method === "PUT" && pathname === "/api/admin/roster") {
     const body = await readBody(req, 1000000);
     const players = validRoster(body.players);
     if (!players) return sendJson(res, 400, { error: "Revisa los datos de la jugadora." });
     writeJson(ROSTER_FILE, players);
     syncRosterPhotos(players);
-    return sendJson(res, 200, { players: withDuplicates(players) });
+    syncMemberAuth(players);
+    return sendJson(res, 200, { players: withMemberAccess(withDuplicates(players)) });
   }
   if (req.method === "POST" && pathname === "/api/admin/roster/import") {
     const body = await readBody(req, 4000000);
@@ -2241,7 +2935,8 @@ async function handleApi(req, res, pathname) {
       });
     }
     writeJson(ROSTER_FILE, players);
-    return sendJson(res, 200, { players: withDuplicates(players), added: parsed.incoming.length });
+    syncMemberAuth(players);
+    return sendJson(res, 200, { players: withMemberAccess(withDuplicates(players)), added: parsed.incoming.length });
   }
   if (req.method === "GET" && pathname === "/api/admin/players") return sendJson(res, 200, { players: readJson(PLAYERS_FILE, []) });
   if (req.method === "PUT" && pathname === "/api/admin/players") {

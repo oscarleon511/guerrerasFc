@@ -134,7 +134,8 @@
     { id: "patrocinadores", label: "Patrocinadores", copy: "Aliados, descuentos y el torneo." },
     { id: "beneficios", label: "Beneficios", copy: "Tarjeta VIP y los descuentos de los aliados." },
     { id: "torneos", label: "Torneos", copy: "Torneos, equipos y partidos. Si está visible, la página Torneos del sitio muestra el cuadro." },
-    { id: "tienda", label: "Tienda", copy: "Inscripción, mensualidad y uniformes. El pedido se envía por WhatsApp." }
+    { id: "tienda", label: "Tienda", copy: "Inscripción, mensualidad y uniformes. El pedido se envía por WhatsApp." },
+    { id: "members", label: "Members", copy: "Acceso de jugadoras con documento y contraseña. Desde aquí solo controlas si la página es visible." }
   ];
   var clubTabs = [
     { id: "telemetria", label: "Telemetría" },
@@ -346,6 +347,7 @@
     patrocinadores: navIcon("<path d=\"m12 3.8 2.1 4.4 4.8.7-3.5 3.4.8 4.8L12 14.8 7.8 17.1l.8-4.8L5.1 8.9l4.8-.7Z\"" + navStroke + "></path>"),
     beneficios: navIcon("<path d=\"M4 10h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V10ZM3 7h18v3H3ZM12 7v13M12 7c0-2.2-1.6-3.5-3-3.5S7.2 5 8.4 6.4C9.4 7.6 12 7 12 7Zm0 0c0-2.2 1.6-3.5 3-3.5s1.8 1.5.6 2.9C14.6 7.6 12 7 12 7Z\"" + navStroke + "></path>"),
     tienda: navIcon("<path d=\"M6 8h12l-1 12H7L6 8ZM9 8V6.5a3 3 0 0 1 6 0V8\"" + navStroke + "></path>"),
+    members: navIcon("<path d=\"M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM16 11a2.4 2.4 0 1 0 0-4.8A2.4 2.4 0 0 0 16 11ZM3.8 19c.5-2.5 2.6-4 4.7-4s4.2 1.5 4.7 4M14.8 15.2c1.4.2 2.7 1 3.5 2.2.5.8.9 1.6 1 2.6\"" + navStroke + "></path><path d=\"M18.5 8.2v3.2M17 9.8h3\"" + navStroke + "></path>"),
     torneos: navIcon("<path d=\"M8 4h8v2a4 4 0 0 1-8 0V4Z\"" + navStroke + "></path><path d=\"M8 5H5.5A2.5 2.5 0 0 0 8 8.5M16 5h2.5A2.5 2.5 0 0 1 16 8.5M12 10v2.2M9.5 20h5M10 14.5h4V20h-4Z\"" + navStroke + "></path>"),
     telemetria: navIcon("<path d=\"M4 19V11M12 19V5M20 19v-7M3 19h18\"" + navStroke + "></path>"),
     eventos: navIcon("<path d=\"M5 6h14v14H5V6ZM5 10h14M8 4v4M16 4v4\"" + navStroke + "></path>"),
@@ -1371,6 +1373,7 @@
       shoeSize: form.elements.shoeSize ? form.elements.shoeSize.value : "",
       position: form.elements.position.value,
       age: form.elements.age.value,
+      birthdate: form.elements.birthdate ? form.elements.birthdate.value : "",
       country: form.elements.country.value,
       city: form.elements.city.value,
       phone: form.elements.phone.value,
@@ -1390,7 +1393,7 @@
 
   function draftInProgress(draft) {
     if (!draft) return false;
-    var keys = ["name", "nickname", "shirtNumber", "shirtSize", "shortSize", "shoeSize", "position", "age", "country", "city", "phone", "documentId", "sede", "category", "extra", "paymentDue"].concat(ratingKeys);
+    var keys = ["name", "nickname", "shirtNumber", "shirtSize", "shortSize", "shoeSize", "position", "age", "birthdate", "country", "city", "phone", "documentId", "sede", "category", "extra", "paymentDue"].concat(ratingKeys);
     if (keys.some(function (key) { return String(draft[key] || "").trim(); })) return true;
     if (draft.status && draft.status !== "pending") return true;
     if (draft.addedOn && draft.addedOn !== todayIso()) return true;
@@ -1419,6 +1422,7 @@
       "<label class=\"field\">Talla de zapato<input name=\"shoeSize\" maxlength=\"10\" value=\"" + val("shoeSize") + "\"></label>" +
       "<label class=\"field\">Posición<select name=\"position\">" + selectOptions(positions, draft.position || "") + "</select></label>" +
       "<label class=\"field\">Edad<input name=\"age\" type=\"number\" min=\"18\" max=\"120\" required value=\"" + val("age") + "\"></label>" +
+      "<label class=\"field\">Fecha de nacimiento<input name=\"birthdate\" type=\"date\" value=\"" + val("birthdate") + "\"></label>" +
       "<label class=\"field\">País<input name=\"country\" maxlength=\"60\" value=\"" + val("country") + "\"></label>" +
       "<label class=\"field\">Ciudad<input name=\"city\" maxlength=\"80\" value=\"" + val("city") + "\"></label>" +
       "<label class=\"field\">Teléfono<input name=\"phone\" type=\"tel\" maxlength=\"40\" value=\"" + val("phone") + "\"></label>" +
@@ -5035,6 +5039,165 @@
     if (deletePlayer) askDelete([deletePlayer.getAttribute("data-delete-player")]);
   });
 
+  var memberPassTimer = null;
+  var memberPassState = { id: "", password: "", expiresAt: null, visible: false };
+
+  function clearMemberPassTimer() {
+    if (memberPassTimer) {
+      clearInterval(memberPassTimer);
+      memberPassTimer = null;
+    }
+  }
+
+  function formatMemberPassCountdown(expiresAt) {
+    var remaining = Math.max(0, Number(expiresAt) - Date.now());
+    var total = Math.floor(remaining / 1000);
+    var hours = Math.floor(total / 3600);
+    var minutes = Math.floor((total % 3600) / 60);
+    var seconds = total % 60;
+    function pad(value) { return String(value).padStart(2, "0"); }
+    return pad(hours) + ":" + pad(minutes) + ":" + pad(seconds);
+  }
+
+  function memberPassPanelHtml(item) {
+    var expiresAt = item && item.memberPasswordExpiresAt ? Number(item.memberPasswordExpiresAt) : null;
+    var revealable = item && item.memberPasswordRevealable === true && expiresAt && expiresAt > Date.now();
+    var hasAccess = item && item.memberAccess === true;
+    return "<div class=\"wide member-pass-card\">" +
+      "<p>Genera o restablece una contraseña temporal. La jugadora tiene 2 horas para entrar a Members con ella. Cuando entra a su perfil, la contraseña queda activa y deja de mostrarse aquí.</p>" +
+      "<div class=\"member-pass-actions\">" +
+      "<button class=\"btn\" type=\"button\" data-generate-member-password>Generar / restablecer contraseña</button>" +
+      "</div>" +
+      "<div class=\"member-pass-panel\"" + (revealable ? "" : " hidden") + " data-member-pass-panel>" +
+      "<label class=\"field\" for=\"member-pass-value\">Contraseña generada" +
+      "<span class=\"member-pass-row\">" +
+      "<input id=\"member-pass-value\" data-member-pass-value type=\"password\" readonly value=\"\" autocomplete=\"off\" spellcheck=\"false\">" +
+      "<button class=\"btn btn-ghost\" type=\"button\" data-member-pass-show>Mostrar contraseña</button>" +
+      "<button class=\"btn btn-ghost\" type=\"button\" data-member-pass-copy>Copiar</button>" +
+      "</span></label>" +
+      "<p class=\"member-pass-timer\" data-member-pass-timer role=\"status\">Disponible por 02:00:00</p>" +
+      "</div>" +
+      "<p class=\"field-hint\" data-member-pass-hint>" +
+      (revealable
+        ? "Hay una contraseña temporal lista para compartir."
+        : (hasAccess
+          ? "La jugadora ya tiene acceso Members. Puedes generar una nueva contraseña temporal si necesita restablecerlo."
+          : "Todavía no hay contraseña. Genera una después de guardar el documento.")) +
+      "</p></div>";
+  }
+
+  function paintMemberPassPanel() {
+    var panel = document.querySelector("[data-member-pass-panel]");
+    var input = document.querySelector("[data-member-pass-value]");
+    var showBtn = document.querySelector("[data-member-pass-show]");
+    var timer = document.querySelector("[data-member-pass-timer]");
+    var hint = document.querySelector("[data-member-pass-hint]");
+    if (!panel || !input || !timer) return;
+    var expiresAt = Number(memberPassState.expiresAt);
+    var active = memberPassState.password && Number.isFinite(expiresAt) && expiresAt > Date.now();
+    panel.hidden = !active;
+    if (!active) {
+      input.value = "";
+      memberPassState.visible = false;
+      if (showBtn) showBtn.textContent = "Mostrar contraseña";
+      clearMemberPassTimer();
+      if (hint) {
+        var player = players.filter(function (item) { return item.id === memberPassState.id; })[0];
+        hint.textContent = player && player.memberAccess
+          ? "La jugadora ya tiene acceso Members. Puedes generar una nueva contraseña temporal si necesita restablecerlo."
+          : "Todavía no hay contraseña. Genera una después de guardar el documento.";
+      }
+      return;
+    }
+    input.type = memberPassState.visible ? "text" : "password";
+    input.value = memberPassState.password;
+    if (showBtn) showBtn.textContent = memberPassState.visible ? "Ocultar contraseña" : "Mostrar contraseña";
+    timer.textContent = "Disponible por " + formatMemberPassCountdown(expiresAt);
+    if (hint) hint.textContent = "Comparte esta contraseña con la jugadora. Expira cuando se acaba el contador o cuando ella entra a su perfil.";
+  }
+
+  function startMemberPassTimer() {
+    clearMemberPassTimer();
+    paintMemberPassPanel();
+    if (!memberPassState.password || !memberPassState.expiresAt) return;
+    memberPassTimer = setInterval(function () {
+      if (!memberPassState.expiresAt || memberPassState.expiresAt <= Date.now()) {
+        memberPassState.password = "";
+        memberPassState.expiresAt = null;
+        memberPassState.visible = false;
+        var player = players.filter(function (item) { return item.id === memberPassState.id; })[0];
+        if (player) {
+          player.memberPasswordExpiresAt = null;
+          player.memberPasswordRevealable = false;
+        }
+        paintMemberPassPanel();
+        clearMemberPassTimer();
+        return;
+      }
+      paintMemberPassPanel();
+    }, 1000);
+  }
+
+  function loadMemberPassState(playerId) {
+    memberPassState = { id: playerId || "", password: "", expiresAt: null, visible: false };
+    clearMemberPassTimer();
+    paintMemberPassPanel();
+    if (!playerId) return;
+    api("/api/admin/roster/member-password?id=" + encodeURIComponent(playerId), "GET").then(function (result) {
+      if (!result.ok || memberPassState.id !== playerId) return;
+      if (result.data.password && result.data.expiresAt) {
+        memberPassState.password = result.data.password;
+        memberPassState.expiresAt = Number(result.data.expiresAt);
+        var player = players.filter(function (item) { return item.id === playerId; })[0];
+        if (player) {
+          player.memberAccess = true;
+          player.memberPasswordExpiresAt = memberPassState.expiresAt;
+          player.memberPasswordRevealable = true;
+        }
+        startMemberPassTimer();
+        return;
+      }
+      paintMemberPassPanel();
+    }).catch(function () {});
+  }
+
+  function generateMemberPassword() {
+    if (!infoDraft || !infoDraft.id) return;
+    var documentInput = document.querySelector("#player-info-form [name=\"documentId\"]");
+    var documentId = documentInput ? String(documentInput.value || "").trim() : "";
+    if (!documentId) {
+      infoStatus("Guarda primero el documento de la jugadora.");
+      return;
+    }
+    var button = document.querySelector("[data-generate-member-password]");
+    if (button) button.disabled = true;
+    infoStatus("Generando contraseña…");
+    api("/api/admin/roster/member-password", "POST", { id: infoDraft.id, documentId: documentId }).then(function (result) {
+      if (button) button.disabled = false;
+      if (!result.ok) {
+        infoStatus(result.data.error || "No se pudo generar la contraseña.");
+        return;
+      }
+      memberPassState.id = infoDraft.id;
+      memberPassState.password = result.data.password || "";
+      memberPassState.expiresAt = Number(result.data.expiresAt) || null;
+      memberPassState.visible = false;
+      var player = players.filter(function (item) { return item.id === infoDraft.id; })[0];
+      if (player) {
+        player.memberAccess = true;
+        player.memberPasswordExpiresAt = memberPassState.expiresAt;
+        player.memberPasswordRevealable = true;
+        if (documentId) player.documentId = documentId;
+      }
+      startMemberPassTimer();
+      infoStatus("Contraseña temporal generada. Disponible por 2 horas.");
+      setStatus("Contraseña Members generada para " + (player && player.name ? player.name : "la jugadora") + ".");
+    }).catch(function () {
+      if (button) button.disabled = false;
+      infoStatus("No se pudo generar la contraseña.");
+    });
+  }
+
   function saveRoster(list, message) {
     return api("/api/admin/roster", "PUT", { players: list }).then(function (result) {
       if (!result.ok) { setStatus(result.data.error || "No se pudo guardar."); return result; }
@@ -5915,6 +6078,7 @@
         shoeSize: String(form.get("shoeSize") || ""),
         position: String(form.get("position") || ""),
         age: Number(form.get("age")),
+        birthdate: String(form.get("birthdate") || ""),
         country: String(form.get("country") || ""),
         city: String(form.get("city") || ""),
         phone: String(form.get("phone") || ""),
@@ -6238,6 +6402,37 @@
     return "<label class=\"field\">" + label + control + "</label>";
   }
 
+  function infoSectionOpen(id) {
+    try {
+      var saved = JSON.parse(localStorage.getItem("gfc-admin-info-sections") || "{}") || {};
+      if (Object.prototype.hasOwnProperty.call(saved, id)) return !!saved[id];
+    } catch (error) {}
+    return true;
+  }
+
+  function infoSection(id, title, bodyHtml) {
+    return "<details class=\"info-section wide\" data-info-section=\"" + escapeHtml(id) + "\"" + (infoSectionOpen(id) ? " open" : "") + ">" +
+      "<summary class=\"info-section-toggle\">" +
+      "<span>" + title + "</span>" +
+      "<span class=\"info-section-chevron\" aria-hidden=\"true\"></span>" +
+      "</summary>" +
+      "<div class=\"info-section-body\"><div class=\"form-grid\">" + bodyHtml + "</div></div>" +
+      "</details>";
+  }
+
+  function bindInfoSections() {
+    var key = "gfc-admin-info-sections";
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (error) { saved = {}; }
+    document.querySelectorAll("[data-info-section]").forEach(function (section) {
+      var id = section.getAttribute("data-info-section");
+      section.addEventListener("toggle", function () {
+        saved[id] = section.open;
+        try { localStorage.setItem(key, JSON.stringify(saved)); } catch (error) {}
+      });
+    });
+  }
+
   function openPlayerInfo(id) {
     var item = players.filter(function (player) { return player.id === id; })[0];
     if (!item) return;
@@ -6248,9 +6443,10 @@
     document.getElementById("player-info-title").textContent = item.name;
     paintInfoStatusBadge(item);
     infoStatus("");
+    resetPaymentFilters();
     var keeper = isGoalkeeper(item.position);
-    document.getElementById("player-info-fields").innerHTML = [
-      "<div class=\"wide\"><span class=\"field-label\">Fotos</span><div id=\"player-photo-drop\" class=\"photo-drop\"><p id=\"player-photo-lead\">Suelta las fotos aquí o elige archivos.</p><p class=\"field-hint\">Hasta 5 fotos, en JPG, PNG o WebP. Se guardan al elegirlas y la columna Fotos muestra Agregadas.</p><button class=\"btn btn-ghost\" type=\"button\" id=\"player-photo-add\">Elegir fotos</button><input id=\"player-photo-file\" type=\"file\" accept=\"image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp\" multiple hidden></div><div id=\"player-photo-list\" class=\"photo-list\"></div><p id=\"player-photo-status\" class=\"photo-status\" role=\"status\"></p><p id=\"player-photo-edit-hint\" class=\"field-hint\" hidden>Haz clic en una foto para acercarla y recortarla.</p></div>",
+    var photosBody = "<div class=\"wide\"><div id=\"player-photo-drop\" class=\"photo-drop\"><p id=\"player-photo-lead\">Suelta las fotos aquí o elige archivos.</p><p class=\"field-hint\">Hasta 5 fotos, en JPG, PNG o WebP. Se guardan al elegirlas y la columna Fotos muestra Agregadas.</p><button class=\"btn btn-ghost\" type=\"button\" id=\"player-photo-add\">Elegir fotos</button><input id=\"player-photo-file\" type=\"file\" accept=\"image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp\" multiple hidden></div><div id=\"player-photo-list\" class=\"photo-list\"></div><p id=\"player-photo-status\" class=\"photo-status\" role=\"status\"></p><p id=\"player-photo-edit-hint\" class=\"field-hint\" hidden>Haz clic en una foto para acercarla y recortarla.</p></div>";
+    var personalBody = [
       infoField("Nombre completo", "<input name=\"name\" required maxlength=\"80\" value=\"" + escapeHtml(item.name) + "\">"),
       infoField("Apodo", "<input name=\"nickname\" maxlength=\"40\" value=\"" + escapeHtml(item.nickname || "") + "\">"),
       infoField("Número de camiseta", "<input name=\"shirtNumber\" maxlength=\"10\" value=\"" + escapeHtml(item.shirtNumber || "") + "\">"),
@@ -6259,10 +6455,13 @@
       infoField("Talla de zapato", "<input name=\"shoeSize\" maxlength=\"10\" value=\"" + escapeHtml(item.shoeSize || "") + "\">"),
       infoField("Posición", "<select name=\"position\">" + selectOptions(positions, item.position) + "</select>"),
       infoField("Edad", "<input name=\"age\" type=\"number\" min=\"18\" max=\"120\" required value=\"" + escapeHtml(item.age) + "\">"),
+      infoField("Fecha de nacimiento", "<input name=\"birthdate\" type=\"date\" value=\"" + escapeHtml(item.birthdate || "") + "\">"),
       infoField("País", "<input name=\"country\" maxlength=\"60\" value=\"" + escapeHtml(item.country || "") + "\">"),
       infoField("Ciudad", "<input name=\"city\" maxlength=\"80\" value=\"" + escapeHtml(item.city || "") + "\">"),
       infoField("Teléfono", "<input name=\"phone\" type=\"tel\" maxlength=\"40\" value=\"" + escapeHtml(item.phone || "") + "\">"),
-      infoField("Documento", "<input name=\"documentId\" type=\"text\" maxlength=\"40\" spellcheck=\"false\" autocomplete=\"off\" value=\"" + escapeHtml(item.documentId || "") + "\">"),
+      infoField("Documento", "<input name=\"documentId\" type=\"text\" maxlength=\"40\" spellcheck=\"false\" autocomplete=\"off\" value=\"" + escapeHtml(item.documentId || "") + "\">")
+    ].join("");
+    var trainingBody = [
       infoField("Sede de entrenamiento", "<select name=\"sede\">" + selectOptions(sedes, item.sede) + "</select>"),
       infoField("Categoría", "<select name=\"category\">" + selectOptions(categories, item.category) + "</select>"),
       infoField("Categorías adicionales", "<select name=\"extra\">" + selectOptions(extras, item.extra) + "</select>"),
@@ -6270,6 +6469,9 @@
       infoField("Agregada el", "<input name=\"addedOn\" type=\"date\" value=\"" + escapeHtml(item.addedOn || "") + "\">"),
       infoField("Vencimiento de la mensualidad", "<input name=\"paymentDue\" type=\"date\" value=\"" + escapeHtml(item.paymentDue || "") + "\">"),
       infoField("Pago recibido", "<input name=\"paidOn\" type=\"date\" value=\"" + escapeHtml(item.paidOn || "") + "\">"),
+      "<p id=\"player-status-hint\" class=\"field-hint wide\"></p>"
+    ].join("");
+    var statsBody = [
       ratingFieldHtml("pac", "PAC", item.pac),
       ratingFieldHtml("sho", "SHO", item.sho),
       ratingFieldHtml("pas", "PAS", item.pas),
@@ -6283,16 +6485,25 @@
       ratingFieldHtml("gkHandling", "Manejo", item.gkHandling, " data-gk-only" + (keeper ? "" : " hidden")),
       ratingFieldHtml("gkKicking", "Saque", item.gkKicking, " data-gk-only" + (keeper ? "" : " hidden")),
       ratingFieldHtml("gkSpeed", "Velocidad", item.gkSpeed, " data-gk-only" + (keeper ? "" : " hidden")),
-      "<p id=\"player-status-hint\" class=\"field-hint wide\"></p>",
       "<div class=\"wide notes-editor\"><span class=\"field-label\">Notas</span><div class=\"notes-tools\"><button type=\"button\" data-note-cmd=\"bold\">Negrita</button><button type=\"button\" data-note-cmd=\"italic\">Cursiva</button><button type=\"button\" data-note-cmd=\"underline\">Subrayado</button><button type=\"button\" data-note-cmd=\"insertUnorderedList\">Lista</button></div><div id=\"player-notes-input\" class=\"notes-input\" contenteditable=\"true\" role=\"textbox\" aria-multiline=\"true\" aria-label=\"Notas\"></div><p id=\"player-notes-count\" class=\"notes-count\" aria-live=\"polite\">0 / 4000</p></div>"
+    ].join("");
+    document.getElementById("player-info-fields").innerHTML = [
+      infoSection("photos", "Fotos", photosBody),
+      infoSection("personal", "Datos personales", personalBody),
+      infoSection("training", "Entrenamiento y estado", trainingBody),
+      infoSection("stats", "Estadísticas y notas", statsBody),
+      infoSection("password", "Contraseña Members", memberPassPanelHtml(item)),
+      infoSection("payments", "Payment history", paymentHistoryHtml(item))
     ].join("");
     document.getElementById("player-notes-input").innerHTML = sanitizeNotes(item.notes);
     limitNotesField();
     renderInfoPhotos();
     paintStatusHint();
+    bindInfoSections();
     var dialog = document.getElementById("player-info-dialog");
     if (!dialog.open) dialog.showModal();
     syncGoalkeeperFields(dialog);
+    loadMemberPassState(item.id);
     var name = dialog.querySelector("[name=name]");
     if (name) name.focus();
   }
@@ -6336,7 +6547,151 @@
     });
   }
 
+  var paymentFilters = { submittedAt: "", amount: "", notes: "", status: "" };
+
+  function resetPaymentFilters() {
+    paymentFilters = { submittedAt: "", amount: "", notes: "", status: "" };
+  }
+
+  function formatPaymentDate(value) {
+    var text = String(value || "");
+    var match = /^(\d{4}-\d{2}-\d{2})/.exec(text);
+    if (match) return match[1];
+    var stamp = Date.parse(text);
+    if (!Number.isFinite(stamp)) return text || "—";
+    var date = new Date(stamp);
+    var month = String(date.getMonth() + 1).padStart(2, "0");
+    var day = String(date.getDate()).padStart(2, "0");
+    return date.getFullYear() + "-" + month + "-" + day;
+  }
+
+  function formatPaymentAmount(value) {
+    var digits = String(value || "").replace(/[^\d]/g, "");
+    if (!digits) return "—";
+    return "$" + Number(digits).toLocaleString("es-CO");
+  }
+
+  function paymentStatusLabel(status) {
+    if (status === "approved") return "Approved";
+    if (status === "sentBack") return "Sent back";
+    if (status === "pending") return "Pending review";
+    return String(status || "");
+  }
+
+  function filteredPayments(list) {
+    var dateQuery = foldText(paymentFilters.submittedAt);
+    var amountQuery = foldText(paymentFilters.amount);
+    var notesQuery = foldText(paymentFilters.notes);
+    var statusQuery = String(paymentFilters.status || "");
+    return (Array.isArray(list) ? list : []).filter(function (payment) {
+      if (!payment) return false;
+      if (statusQuery && payment.status !== statusQuery) return false;
+      if (dateQuery && foldText(formatPaymentDate(payment.submittedAt)).indexOf(dateQuery) === -1) return false;
+      if (amountQuery) {
+        var amountHay = foldText(formatPaymentAmount(payment.amount) + " " + String(payment.amount || ""));
+        if (amountHay.indexOf(amountQuery) === -1) return false;
+      }
+      if (notesQuery) {
+        var notesHay = foldText(notesText(payment.notes || "") + " " + String(payment.approvalNote || ""));
+        if (notesHay.indexOf(notesQuery) === -1) return false;
+      }
+      return true;
+    });
+  }
+
+  function paymentRowHtml(playerId, payment) {
+    var actions;
+    if (payment.status === "pending") {
+      actions = "<div class=\"payment-actions\" data-payment-actions=\"" + escapeHtml(payment.id) + "\">" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-payment-approve=\"" + escapeHtml(payment.id) + "\">Approve</button>" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-payment-send-back=\"" + escapeHtml(payment.id) + "\">Send back</button>" +
+        "</div>" +
+        "<div class=\"payment-approve-panel\" data-payment-approve-panel=\"" + escapeHtml(payment.id) + "\" hidden>" +
+        "<label class=\"field payment-approve-field\">Approval note" +
+        "<input type=\"text\" maxlength=\"200\" data-payment-approve-note=\"" + escapeHtml(payment.id) + "\" placeholder=\"Ej. Mensualidad de diciembre\">" +
+        "</label>" +
+        "<div class=\"payment-actions\">" +
+        "<button class=\"btn\" type=\"button\" data-payment-approve-confirm=\"" + escapeHtml(payment.id) + "\">Confirm</button>" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-payment-approve-cancel=\"" + escapeHtml(payment.id) + "\">Cancel</button>" +
+        "</div></div>";
+    } else if (payment.status === "approved") {
+      actions = "<div class=\"payment-status-block\">" +
+        "<span class=\"payment-status-label\">Approved</span>" +
+        (payment.approvalNote
+          ? "<p class=\"payment-approval-note\">" + escapeHtml(payment.approvalNote) + "</p>"
+          : "") +
+        "</div>";
+    } else {
+      actions = "<span class=\"payment-status-label\">" +
+        escapeHtml(paymentStatusLabel(payment.status)) +
+        "</span>";
+    }
+    var proofSrc = payment.proof
+      ? "/api/admin/roster/payment/proof?id=" + encodeURIComponent(playerId) + "&file=" + encodeURIComponent(payment.proof)
+      : "";
+    var proof = proofSrc
+      ? "<button class=\"payment-proof\" type=\"button\" data-payment-proof-view=\"" + escapeHtml(proofSrc) + "\" aria-label=\"Ver comprobante ampliado\"><img src=\"" + escapeHtml(proofSrc) + "\" alt=\"Comprobante\"></button>"
+      : "";
+    return "<tr data-payment-row=\"" + escapeHtml(payment.id) + "\">" +
+      "<td>" + escapeHtml(formatPaymentDate(payment.submittedAt)) + "</td>" +
+      "<td>" + escapeHtml(formatPaymentAmount(payment.amount)) + "</td>" +
+      "<td class=\"payment-notes-cell\">" + proof + "<div class=\"payment-notes\">" + sanitizeNotes(payment.notes || "") + "</div></td>" +
+      "<td>" + actions + "</td>" +
+      "</tr>";
+  }
+
+  function paymentHistoryRowsHtml(item) {
+    var all = Array.isArray(item && item.payments) ? item.payments.slice() : [];
+    var list = filteredPayments(all);
+    if (!all.length) return "<tr><td colspan=\"4\">Sin pagos enviados.</td></tr>";
+    if (!list.length) return "<tr><td colspan=\"4\">Ningún pago coincide con el filtro.</td></tr>";
+    return list.map(function (payment) { return paymentRowHtml(item.id, payment); }).join("");
+  }
+
+  function paymentFilterCell(label, key, control) {
+    var active = String(paymentFilters[key] || "").trim() !== "";
+    return "<th" + (active ? " class=\"is-filtered\"" : "") + "><span>" + label + "</span>" + control + "</th>";
+  }
+
+  function paintPaymentHistoryBody() {
+    if (!infoDraft) return;
+    var item = players.filter(function (player) { return player.id === infoDraft.id; })[0];
+    var body = document.querySelector("[data-payment-history]");
+    if (!item || !body) return;
+    body.innerHTML = paymentHistoryRowsHtml(item);
+    document.querySelectorAll("[data-payment-filter]").forEach(function (input) {
+      var key = input.getAttribute("data-payment-filter");
+      var th = input.closest("th");
+      if (!th || !key) return;
+      th.classList.toggle("is-filtered", String(paymentFilters[key] || "").trim() !== "");
+    });
+  }
+
+  function paymentHistoryHtml(item) {
+    var dateFilter = "<input class=\"roster-filter\" data-payment-filter=\"submittedAt\" type=\"search\" placeholder=\"Filtrar\" aria-label=\"Filtrar fecha\" value=\"" + escapeHtml(paymentFilters.submittedAt) + "\">";
+    var amountFilter = "<input class=\"roster-filter\" data-payment-filter=\"amount\" type=\"search\" placeholder=\"Filtrar\" aria-label=\"Filtrar monto\" value=\"" + escapeHtml(paymentFilters.amount) + "\">";
+    var notesFilter = "<input class=\"roster-filter\" data-payment-filter=\"notes\" type=\"search\" placeholder=\"Filtrar\" aria-label=\"Filtrar notas\" value=\"" + escapeHtml(paymentFilters.notes) + "\">";
+    var statusFilter = "<select class=\"roster-filter\" data-payment-filter=\"status\" aria-label=\"Filtrar estado\">" +
+      "<option value=\"\">Todas</option>" +
+      "<option value=\"pending\"" + (paymentFilters.status === "pending" ? " selected" : "") + ">Pending review</option>" +
+      "<option value=\"approved\"" + (paymentFilters.status === "approved" ? " selected" : "") + ">Approved</option>" +
+      "<option value=\"sentBack\"" + (paymentFilters.status === "sentBack" ? " selected" : "") + ">Sent back</option>" +
+      "</select>";
+    return "<div class=\"wide payment-history\">" +
+      "<div class=\"payment-table-wrap\">" +
+      "<table class=\"payment-table payment-grid\">" +
+      "<thead><tr>" +
+      paymentFilterCell("Date Submitted", "submittedAt", dateFilter) +
+      paymentFilterCell("Payment Amount", "amount", amountFilter) +
+      paymentFilterCell("Notes", "notes", notesFilter) +
+      paymentFilterCell("Action", "status", statusFilter) +
+      "</tr></thead>" +
+      "<tbody data-payment-history>" + paymentHistoryRowsHtml(item) + "</tbody>" +
+      "</table></div></div>";
+  }
+
   function playerFromInfo(form, photos) {
+    var existing = players.filter(function (player) { return player.id === infoDraft.id; })[0];
     var next = {
       id: infoDraft.id,
       name: String(form.get("name") || ""),
@@ -6347,6 +6702,7 @@
       shoeSize: String(form.get("shoeSize") || ""),
       position: String(form.get("position") || ""),
       age: Number(form.get("age")),
+      birthdate: String(form.get("birthdate") || ""),
       country: String(form.get("country") || ""),
       city: String(form.get("city") || ""),
       phone: String(form.get("phone") || ""),
@@ -6359,13 +6715,97 @@
       paymentDue: String(form.get("paymentDue") || ""),
       paidOn: String(form.get("paidOn") || ""),
       notes: sanitizeNotes(document.getElementById("player-notes-input").innerHTML),
-      photos: photos
+      photos: photos,
+      payments: existing && Array.isArray(existing.payments) ? existing.payments : []
     };
     ratingKeys.forEach(function (key) {
       next[key] = String(form.get(key) || "");
     });
     cleanPlayerRatings(next);
     return next;
+  }
+
+  var paymentProofDialog = document.getElementById("payment-proof-dialog");
+  var paymentProofImage = document.getElementById("payment-proof-image");
+  var paymentProofStage = document.querySelector("[data-payment-proof-stage]");
+  var paymentProofZoom = document.getElementById("payment-proof-zoom");
+  var paymentProofZoomValue = 1;
+  var paymentProofDrag = null;
+
+  function setPaymentProofZoom(next) {
+    paymentProofZoomValue = Math.min(4, Math.max(1, Number(next) || 1));
+    if (paymentProofImage) {
+      paymentProofImage.style.width = (paymentProofZoomValue * 100) + "%";
+    }
+    if (paymentProofZoom) paymentProofZoom.value = String(paymentProofZoomValue);
+  }
+
+  function openPaymentProofViewer(src) {
+    if (!paymentProofDialog || !paymentProofImage || !src) return;
+    paymentProofImage.src = src;
+    setPaymentProofZoom(1);
+    if (paymentProofStage) {
+      paymentProofStage.scrollLeft = 0;
+      paymentProofStage.scrollTop = 0;
+    }
+    if (!paymentProofDialog.open) paymentProofDialog.showModal();
+  }
+
+  function closePaymentProofViewer() {
+    if (paymentProofDialog && paymentProofDialog.open) paymentProofDialog.close();
+    if (paymentProofImage) paymentProofImage.removeAttribute("src");
+    setPaymentProofZoom(1);
+  }
+
+  if (paymentProofDialog) {
+    paymentProofDialog.addEventListener("click", function (event) {
+      if (event.target === paymentProofDialog) closePaymentProofViewer();
+    });
+  }
+  var closePaymentProof = document.getElementById("close-payment-proof");
+  if (closePaymentProof) closePaymentProof.addEventListener("click", closePaymentProofViewer);
+  if (paymentProofZoom) {
+    paymentProofZoom.addEventListener("input", function (event) {
+      setPaymentProofZoom(event.target.value);
+    });
+  }
+  var paymentProofZoomOut = document.getElementById("payment-proof-zoom-out");
+  var paymentProofZoomIn = document.getElementById("payment-proof-zoom-in");
+  if (paymentProofZoomOut) {
+    paymentProofZoomOut.addEventListener("click", function () {
+      setPaymentProofZoom(paymentProofZoomValue - 0.25);
+    });
+  }
+  if (paymentProofZoomIn) {
+    paymentProofZoomIn.addEventListener("click", function () {
+      setPaymentProofZoom(paymentProofZoomValue + 0.25);
+    });
+  }
+  if (paymentProofStage) {
+    paymentProofStage.addEventListener("pointerdown", function (event) {
+      if (paymentProofZoomValue <= 1) return;
+      paymentProofDrag = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        left: paymentProofStage.scrollLeft,
+        top: paymentProofStage.scrollTop
+      };
+      paymentProofStage.classList.add("is-dragging");
+      try { paymentProofStage.setPointerCapture(event.pointerId); } catch (error) {}
+    });
+    paymentProofStage.addEventListener("pointermove", function (event) {
+      if (!paymentProofDrag || paymentProofDrag.pointerId !== event.pointerId) return;
+      paymentProofStage.scrollLeft = paymentProofDrag.left - (event.clientX - paymentProofDrag.x);
+      paymentProofStage.scrollTop = paymentProofDrag.top - (event.clientY - paymentProofDrag.y);
+    });
+    function endPaymentProofDrag(event) {
+      if (!paymentProofDrag || paymentProofDrag.pointerId !== event.pointerId) return;
+      paymentProofDrag = null;
+      paymentProofStage.classList.remove("is-dragging");
+    }
+    paymentProofStage.addEventListener("pointerup", endPaymentProofDrag);
+    paymentProofStage.addEventListener("pointercancel", endPaymentProofDrag);
   }
 
   var infoDialog = document.getElementById("player-info-dialog");
@@ -6377,6 +6817,94 @@
     if (command) {
       document.getElementById("player-notes-input").focus();
       document.execCommand(command.getAttribute("data-note-cmd"), false, null);
+      return;
+    }
+    var proofView = event.target.closest("[data-payment-proof-view]");
+    if (proofView) {
+      event.preventDefault();
+      openPaymentProofViewer(proofView.getAttribute("data-payment-proof-view"));
+      return;
+    }
+    var approvePayment = event.target.closest("[data-payment-approve]");
+    if (approvePayment && infoDraft) {
+      event.preventDefault();
+      var approveId = approvePayment.getAttribute("data-payment-approve");
+      var actions = infoDialog.querySelector("[data-payment-actions=\"" + approveId + "\"]");
+      var panel = infoDialog.querySelector("[data-payment-approve-panel=\"" + approveId + "\"]");
+      var noteInput = infoDialog.querySelector("[data-payment-approve-note=\"" + approveId + "\"]");
+      if (actions) actions.hidden = true;
+      if (panel) panel.hidden = false;
+      if (noteInput) {
+        noteInput.focus();
+        noteInput.select();
+      }
+      infoStatus("Escribe la nota de aprobación y confirma.");
+      return;
+    }
+    var approveCancel = event.target.closest("[data-payment-approve-cancel]");
+    if (approveCancel && infoDraft) {
+      event.preventDefault();
+      var cancelId = approveCancel.getAttribute("data-payment-approve-cancel");
+      var cancelActions = infoDialog.querySelector("[data-payment-actions=\"" + cancelId + "\"]");
+      var cancelPanel = infoDialog.querySelector("[data-payment-approve-panel=\"" + cancelId + "\"]");
+      var cancelNote = infoDialog.querySelector("[data-payment-approve-note=\"" + cancelId + "\"]");
+      if (cancelPanel) cancelPanel.hidden = true;
+      if (cancelActions) cancelActions.hidden = false;
+      if (cancelNote) cancelNote.value = "";
+      infoStatus("");
+      return;
+    }
+    var approveConfirm = event.target.closest("[data-payment-approve-confirm]");
+    if (approveConfirm && infoDraft) {
+      event.preventDefault();
+      var confirmId = approveConfirm.getAttribute("data-payment-approve-confirm");
+      var confirmNote = infoDialog.querySelector("[data-payment-approve-note=\"" + confirmId + "\"]");
+      var approvalNote = String(confirmNote && confirmNote.value || "").trim();
+      if (!approvalNote) {
+        infoStatus("Escribe la nota de aprobación.");
+        if (confirmNote) confirmNote.focus();
+        return;
+      }
+      approveConfirm.disabled = true;
+      infoStatus("Aprobando pago…");
+      api("/api/admin/roster/payment/approve", "POST", {
+        id: infoDraft.id,
+        paymentId: confirmId,
+        approvalNote: approvalNote
+      }).then(function (result) {
+        if (!result.ok) {
+          approveConfirm.disabled = false;
+          infoStatus((result.data && result.data.error) || "No se pudo aprobar el pago.");
+          return;
+        }
+        players = result.data.players || players;
+        setStatus("Pago aprobado.");
+        openPlayerInfo(infoDraft.id);
+      }).catch(function () {
+        approveConfirm.disabled = false;
+        infoStatus("No se pudo aprobar el pago.");
+      });
+      return;
+    }
+    var sendBackPayment = event.target.closest("[data-payment-send-back]");
+    if (sendBackPayment && infoDraft) {
+      event.preventDefault();
+      var sendBackId = sendBackPayment.getAttribute("data-payment-send-back");
+      sendBackPayment.disabled = true;
+      infoStatus("Devolviendo pago…");
+      api("/api/admin/roster/payment/send-back", "POST", { id: infoDraft.id, paymentId: sendBackId }).then(function (result) {
+        if (!result.ok) {
+          sendBackPayment.disabled = false;
+          infoStatus((result.data && result.data.error) || "No se pudo devolver el pago.");
+          return;
+        }
+        players = result.data.players || players;
+        setStatus("Pago devuelto a la jugadora.");
+        openPlayerInfo(infoDraft.id);
+      }).catch(function () {
+        sendBackPayment.disabled = false;
+        infoStatus("No se pudo devolver el pago.");
+      });
       return;
     }
     var removePhoto = event.target.closest("[data-remove-photo]");
@@ -6418,7 +6946,16 @@
     zone.classList.remove("is-over");
     addPhotoFiles(event.dataTransfer && event.dataTransfer.files);
   });
+  function applyPaymentFilterInput(target) {
+    var filter = target && target.getAttribute && target.getAttribute("data-payment-filter");
+    if (!filter) return false;
+    paymentFilters[filter] = String(target.value || "");
+    paintPaymentHistoryBody();
+    return true;
+  }
+
   infoDialog.addEventListener("change", function (event) {
+    if (applyPaymentFilterInput(event.target)) return;
     paintStatusHint();
     if (event.target.name === "position") syncGoalkeeperFields(infoDialog);
     if (event.target.id !== "player-photo-file" || !infoDraft) return;
@@ -6523,7 +7060,10 @@
     if (zone.id === "event-photo-drop") addEventPhotos(dropped);
     else addEventVideo(dropped && dropped[0]);
   });
-  infoDialog.addEventListener("input", paintStatusHint);
+  infoDialog.addEventListener("input", function (event) {
+    if (applyPaymentFilterInput(event.target)) return;
+    paintStatusHint();
+  });
   var photoCanvas = document.getElementById("photo-editor-canvas");
   photoCanvas.addEventListener("pointerdown", function (event) {
     if (!editorImage) return;
@@ -6698,12 +7238,50 @@
       closePhotoEditor();
       return;
     }
+    clearMemberPassTimer();
     infoDraft = null;
   });
   document.getElementById("close-player-info").addEventListener("click", function () {
     closePhotoEditor();
+    clearMemberPassTimer();
     infoDraft = null;
     infoDialog.close();
+  });
+  infoDialog.addEventListener("click", function (event) {
+    if (event.target.closest("[data-generate-member-password]")) {
+      event.preventDefault();
+      generateMemberPassword();
+      return;
+    }
+    if (event.target.closest("[data-member-pass-show]")) {
+      event.preventDefault();
+      if (!memberPassState.password) return;
+      memberPassState.visible = !memberPassState.visible;
+      paintMemberPassPanel();
+      return;
+    }
+    if (event.target.closest("[data-member-pass-copy]")) {
+      event.preventDefault();
+      if (!memberPassState.password) return;
+      var done = function () { infoStatus("Contraseña copiada."); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(memberPassState.password).then(done).catch(function () {
+          var input = document.querySelector("[data-member-pass-value]");
+          if (!input) return;
+          input.type = "text";
+          input.select();
+          try { document.execCommand("copy"); done(); } catch (error) { infoStatus("No se pudo copiar la contraseña."); }
+          paintMemberPassPanel();
+        });
+        return;
+      }
+      var fallback = document.querySelector("[data-member-pass-value]");
+      if (!fallback) return;
+      fallback.type = "text";
+      fallback.select();
+      try { document.execCommand("copy"); done(); } catch (error) { infoStatus("No se pudo copiar la contraseña."); }
+      paintMemberPassPanel();
+    }
   });
   document.getElementById("player-info-form").addEventListener("submit", function (event) {
     event.preventDefault();
@@ -6724,13 +7302,9 @@
     var playerId = infoDraft.id;
     button.disabled = true;
     infoStatus("Guardando…");
-    saveRoster(players.map(function (item) { return item.id === playerId ? next : item; }), fresh.length ? "" : "Jugadora guardada.").then(function (result) {
+    saveRoster(players.map(function (item) { return item.id === playerId ? next : item; }), "").then(function (result) {
       if (!result || !result.ok) { button.disabled = false; infoStatus("No se pudo guardar la jugadora."); return null; }
-      if (!fresh.length) {
-        infoDraft = null;
-        infoDialog.close();
-        return null;
-      }
+      if (!fresh.length) return [];
       return fresh.reduce(function (chain, photo) {
         return chain.then(function (names) {
           var data = photo.data.indexOf(",") >= 0 ? photo.data.split(",")[1] : photo.data;
@@ -6742,14 +7316,20 @@
         });
       }, Promise.resolve(kept.slice()));
     }).then(function (names) {
-      if (!names) return;
-      next.photos = names;
-      return saveRoster(players.map(function (item) { return item.id === playerId ? next : item; }), "Jugadora guardada.");
+      if (!names) return null;
+      if (names.length) {
+        next.photos = names;
+        return saveRoster(players.map(function (item) { return item.id === playerId ? next : item; }), "Jugadora guardada.");
+      }
+      setStatus("Jugadora guardada.");
+      return { ok: true };
     }).then(function (result) {
       button.disabled = false;
       if (!result || !result.ok) return;
+      clearMemberPassTimer();
       infoDraft = null;
       infoDialog.close();
+      render();
     }).catch(function (error) {
       button.disabled = false;
       infoStatus(error.message || "No se pudo guardar la foto.");
@@ -6782,6 +7362,7 @@
         shoeSize: nextPlayer.shoeSize,
         position: nextPlayer.position,
         age: nextPlayer.age,
+        birthdate: nextPlayer.birthdate,
         country: nextPlayer.country,
         city: nextPlayer.city,
         phone: nextPlayer.phone,

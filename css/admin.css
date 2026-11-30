@@ -1380,6 +1380,102 @@ dialog.player-info-dialog {
 
 .player-info-status { min-height: 1.2rem; margin: 0.7rem 0 0; color: var(--teal-ink); font-size: 0.86rem; font-weight: 700; }
 
+.info-section {
+  margin: 0 0 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--foam);
+  overflow: hidden;
+}
+
+.info-section-toggle {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  cursor: pointer;
+  color: var(--teal-ink);
+  font-size: 1.05rem;
+  font-weight: 700;
+  user-select: none;
+}
+
+.info-section-toggle::-webkit-details-marker { display: none; }
+
+.info-section-chevron {
+  flex: 0 0 auto;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 160ms ease;
+}
+
+.info-section[open] .info-section-chevron {
+  transform: rotate(225deg);
+}
+
+.info-section-body {
+  padding: 0 1rem 1rem;
+  border-top: 1px solid var(--line);
+  background: var(--white);
+}
+
+.info-section .member-pass-card {
+  margin: 0.35rem 0 0;
+  border: 0;
+  padding: 0.35rem 0 0;
+  background: transparent;
+}
+
+.info-section .payment-history {
+  margin-top: 0.35rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .info-section-chevron { transition: none; }
+}
+
+.member-pass-card {
+  margin: 0.35rem 0 0.85rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--line);
+  background: var(--foam);
+}
+
+.member-pass-card h3 {
+  margin: 0 0 0.35rem;
+  color: var(--teal-ink);
+  font-size: 1.05rem;
+}
+
+.member-pass-card > p { margin: 0 0 0.75rem; }
+
+.member-pass-actions { margin: 0 0 0.75rem; }
+
+.member-pass-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+}
+
+.member-pass-row input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.04em;
+}
+
+.member-pass-timer {
+  margin: 0.55rem 0 0;
+  color: var(--teal-ink);
+  font-weight: 700;
+}
+
 .player-info-dialog .admin-actions {
   display: flex;
   flex: none;
@@ -1464,6 +1560,158 @@ dialog.notes-dialog {
 .notes-view { min-height: 0; }
 
 .notes-empty { margin: 0; color: var(--slate); }
+
+.payment-history {
+  margin-top: 0.35rem;
+}
+
+.payment-table-wrap {
+  overflow-x: auto;
+  margin-top: 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--white);
+}
+
+.payment-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.payment-table th,
+.payment-table td {
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.payment-table th {
+  color: var(--slate);
+  font-weight: 700;
+  background: var(--foam);
+}
+
+.payment-grid thead th {
+  white-space: normal;
+  min-width: 8.5rem;
+  vertical-align: top;
+}
+
+.payment-grid thead th > span {
+  display: block;
+  margin-bottom: 0.4rem;
+  white-space: nowrap;
+}
+
+.payment-grid .roster-filter {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.payment-grid th.is-filtered .roster-filter {
+  border-color: var(--teal-ink);
+}
+
+.payment-table tr:last-child td { border-bottom: 0; }
+
+.payment-notes-cell {
+  min-width: 12rem;
+}
+
+.payment-proof {
+  display: inline-block;
+  margin: 0 0 0.45rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.payment-proof img {
+  display: block;
+  width: 4.5rem;
+  height: 4.5rem;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--foam);
+}
+
+.payment-proof-dialog {
+  width: min(44rem, calc(100vw - 2rem));
+}
+
+.payment-proof-stage {
+  margin: 0.35rem 0 0.85rem;
+  max-height: min(65vh, 34rem);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--foam);
+  cursor: grab;
+  touch-action: none;
+}
+
+.payment-proof-stage.is-dragging { cursor: grabbing; }
+
+.payment-proof-stage img {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.payment-notes {
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.payment-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 7.5rem;
+}
+
+.payment-actions .btn {
+  width: 100%;
+}
+
+.payment-approve-panel {
+  min-width: 12rem;
+  max-width: 16rem;
+}
+
+.payment-approve-field {
+  margin: 0 0 0.45rem;
+}
+
+.payment-approve-field input {
+  width: 100%;
+}
+
+.payment-status-block {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.payment-status-label {
+  color: var(--slate);
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+
+.payment-approval-note {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.86rem;
+  line-height: 1.35;
+}
 
 .photo-drop {
   margin-top: 0.35rem;

@@ -9,8 +9,9 @@
     "shoeSize": "",
     "position": "Arquera",
     "age": 24,
+    "birthdate": "",
     "country": "Colombia",
-    "city": "Cali, Valle del Cauca",
+    "city": "Cali",
     "phone": "+57 315 442 8910",
     "documentId": "",
     "sede": "Guerreras Sur 1",
@@ -19,7 +20,7 @@
     "status": "pending",
     "addedOn": "2026-11-23",
     "paymentDue": "2026-11-01",
-    "paidOn": "2026-11-11",
+    "paidOn": "2026-11-30",
     "pac": "",
     "sho": "",
     "pas": "",
@@ -34,7 +35,8 @@
     "gkKicking": "",
     "gkSpeed": "",
     "notes": "Video provides a powerful way to help you prove your point. When you click Online Video, you can paste in the embed code for the video you want to add. You can also type a keyword to search online for the video that best fits your document.<div>To make your document look professionally produced, Word provides header, footer, cover page, and text box designs that complement each other. For example, you can add a matching cover page, header, and sidebar. Click Insert and then choose the elements you want from the different galleries.</div><div>Themes and styles also help keep your document coordinated. When you click Design and choose a new Theme, the pictures, charts, and SmartArt graphics change to match your new theme. When you apply styles, your headings change to match the new theme.</div><div>Save time in Word with new buttons that show up where you need them. To change the way a picture fits in your document, click it and a button for layout options appears next to it. When you work on a table, click where you want to add a row or a column, and then click the plus sign.</div><div>Reading is easier, too, in the new Reading view. You can collapse parts of the document and focus on the text you want. If you need to stop reading before you reach the end, Word remembers where you left off - even on another device.</div><div><br></div>",
-    "photos": []
+    "photos": [],
+    "payments": []
   },
   {
     "id": "r-09422221cf09",
@@ -46,6 +48,7 @@
     "shoeSize": "",
     "position": "Defensora",
     "age": 26,
+    "birthdate": "",
     "country": "Colombia",
     "city": "Palmira, Valle del Cauca",
     "phone": "+57 312 678 1234",
@@ -71,7 +74,8 @@
     "gkKicking": "",
     "gkSpeed": "",
     "notes": "",
-    "photos": []
+    "photos": [],
+    "payments": []
   },
   {
     "id": "r-ba7b82b64d61",
@@ -83,6 +87,7 @@
     "shoeSize": "",
     "position": "Defensora",
     "age": 22,
+    "birthdate": "",
     "country": "Colombia",
     "city": "Cali, Valle del Cauca",
     "phone": "+57 318 901 3456",
@@ -108,29 +113,31 @@
     "gkKicking": "",
     "gkSpeed": "",
     "notes": "",
-    "photos": []
+    "photos": [],
+    "payments": []
   },
   {
     "id": "r-1646d638db41",
-    "name": "Camila Andrea Rentería",
-    "nickname": "",
-    "shirtNumber": "",
-    "shirtSize": "",
-    "shortSize": "",
-    "shoeSize": "",
+    "name": "Camila Andrea Renteria",
+    "nickname": "La mencha",
+    "shirtNumber": "52",
+    "shirtSize": "s",
+    "shortSize": "32",
+    "shoeSize": "8.5",
     "position": "Defensora",
-    "age": 25,
+    "age": 42,
+    "birthdate": "",
     "country": "Colombia",
     "city": "Buenaventura, Valle del Cauca",
     "phone": "+57 311 234 5678",
-    "documentId": "",
+    "documentId": "840511-03326",
     "sede": "Guerreras Ciudad del Cample",
     "category": "B",
     "extra": "Futbol 11",
     "status": "active",
     "addedOn": "2026-11-23",
     "paymentDue": "",
-    "paidOn": "",
+    "paidOn": "2026-11-30",
     "pac": "",
     "sho": "",
     "pas": "",
@@ -145,7 +152,20 @@
     "gkKicking": "",
     "gkSpeed": "",
     "notes": "",
-    "photos": []
+    "photos": [
+      "1fc2c616e6cbb2e1.png"
+    ],
+    "payments": [
+      {
+        "id": "pay-ff7701530e1ed58c",
+        "submittedAt": "2026-11-30T06:06:38.029Z",
+        "amount": "7500",
+        "notes": "Hola Alex, he pagado la mensualidad the Diciember. Ya puse el monto correcto",
+        "proof": "de21c00e005e0685.jpg",
+        "status": "approved",
+        "approvalNote": "Mensualidad diciembre"
+      }
+    ]
   },
   {
     "id": "r-d88d473727f9",
@@ -157,6 +177,7 @@
     "shoeSize": "",
     "position": "Mediocampista",
     "age": 23,
+    "birthdate": "",
     "country": "Colombia",
     "city": "Jamundí, Valle del Cauca",
     "phone": "+57 317 345 6789",
@@ -182,7 +203,8 @@
     "gkKicking": "",
     "gkSpeed": "",
     "notes": "",
-    "photos": []
+    "photos": [],
+    "payments": []
   },
   {
     "id": "r-6d0cb5c1fa0b",
@@ -194,6 +216,7 @@
     "shoeSize": "",
     "position": "Mediocampista",
     "age": 27,
+    "birthdate": "",
     "country": "Colombia",
     "city": "Yumbo, Valle del Cauca",
     "phone": "+57 316 567 8901",
@@ -219,7 +242,8 @@
     "gkKicking": "",
     "gkSpeed": "",
     "notes": "",
-    "photos": []
+    "photos": [],
+    "payments": []
   },
   {
     "id": "r-20b6b6423b6e",
@@ -231,6 +255,7 @@
     "shoeSize": "",
     "position": "Mediocampista",
     "age": 21,
+    "birthdate": "",
     "country": "Colombia",
     "city": "Cali, Valle del Cauca",
     "phone": "+57 320 890 1234",
@@ -256,7 +281,8 @@
     "gkKicking": "",
     "gkSpeed": "",
     "notes": "",
-    "photos": []
+    "photos": [],
+    "payments": []
   },
   {
     "id": "r-26e3f4a13b93",
@@ -268,6 +294,7 @@
     "shoeSize": "",
     "position": "Delantera",
     "age": 24,
+    "birthdate": "",
     "country": "Colombia",
     "city": "Buga, Valle del Cauca",
     "phone": "+57 314 678 9012",
@@ -293,7 +320,8 @@
     "gkKicking": "",
     "gkSpeed": "",
     "notes": "",
-    "photos": []
+    "photos": [],
+    "payments": []
   },
   {
     "id": "r-22f989c4aaba",
@@ -305,6 +333,7 @@
     "shoeSize": "",
     "position": "Delantera",
     "age": 20,
+    "birthdate": "",
     "country": "Colombia",
     "city": "Tuluá, Valle del Cauca",
     "phone": "+57 310 789 0123",
@@ -330,7 +359,8 @@
     "gkKicking": "",
     "gkSpeed": "",
     "notes": "",
-    "photos": []
+    "photos": [],
+    "payments": []
   },
   {
     "id": "r-b96533938a00",
@@ -342,6 +372,7 @@
     "shoeSize": "",
     "position": "Delantera",
     "age": 28,
+    "birthdate": "",
     "country": "Colombia",
     "city": "Cali, Valle del Cauca",
     "phone": "+57 313 890 2345",
@@ -367,7 +398,8 @@
     "gkKicking": "",
     "gkSpeed": "",
     "notes": "",
-    "photos": []
+    "photos": [],
+    "payments": []
   },
   {
     "id": "r-94b82814c609",
@@ -379,6 +411,7 @@
     "shoeSize": "",
     "position": "Defensora",
     "age": 25,
+    "birthdate": "",
     "country": "USA",
     "city": "Cali, Valle del Cauca",
     "phone": "+57 313 890 2345",
@@ -404,7 +437,8 @@
     "gkKicking": "",
     "gkSpeed": "",
     "notes": "",
-    "photos": []
+    "photos": [],
+    "payments": []
   },
   {
     "id": "r-mwtnoyrf",
@@ -416,6 +450,7 @@
     "shoeSize": "",
     "position": "Mediocampista",
     "age": 18,
+    "birthdate": "",
     "country": "United States",
     "city": "Tampa",
     "phone": "813-600-9939",
@@ -441,6 +476,7 @@
     "gkKicking": "",
     "gkSpeed": "",
     "notes": "",
-    "photos": []
+    "photos": [],
+    "payments": []
   }
 ]

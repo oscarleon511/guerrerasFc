@@ -26,6 +26,9 @@
     },
     "torneos": {
       "visible": true
+    },
+    "members": {
+      "visible": true
     }
   },
   "analytics": {

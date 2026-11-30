@@ -7,6 +7,7 @@
     beneficios: "beneficios.html",
     eventos: "eventos.html",
     torneos: "torneos.html",
+    members: "members.html",
     tienda: "tienda.html"
   };
 

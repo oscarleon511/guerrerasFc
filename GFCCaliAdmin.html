@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css?v=57">
-  <link rel="stylesheet" href="css/admin.css?v=95">
+  <link rel="stylesheet" href="css/admin.css?v=101">
 </head>
 <body class="admin-body">
   <div class="admin-laptop-only">
@@ -261,6 +261,22 @@
     </div>
   </dialog>
 
-  <script src="js/admin.js?v=97"></script>
+  <dialog id="payment-proof-dialog" class="password-dialog payment-proof-dialog" aria-labelledby="payment-proof-title">
+    <h2 id="payment-proof-title">Comprobante de pago</h2>
+    <p class="field-hint">Usa + / − o el control para acercar y alejar. Arrastra la imagen cuando esté ampliada.</p>
+    <div class="payment-proof-stage" data-payment-proof-stage>
+      <img id="payment-proof-image" alt="Comprobante de pago" draggable="false">
+    </div>
+    <div class="photo-zoom">
+      <button type="button" id="payment-proof-zoom-out" aria-label="Alejar">−</button>
+      <input id="payment-proof-zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
+      <button type="button" id="payment-proof-zoom-in" aria-label="Acercar">+</button>
+    </div>
+    <div class="admin-actions">
+      <button class="btn btn-ghost" type="button" id="close-payment-proof">Cerrar</button>
+    </div>
+  </dialog>
+
+  <script src="js/admin.js?v=105"></script>
 </body>
 </html>

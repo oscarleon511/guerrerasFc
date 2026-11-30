@@ -3,9 +3,11 @@ Thumbs.db
 node_modules/
 *.log
 data/admin-auth.json
+data/member-auth.json
 data/telemetry.json
 data/*.tmp
 data/player-photos/
+data/payment-proofs/
 data/event-media/
 data/benefit-media/
 data/sponsor-media/
