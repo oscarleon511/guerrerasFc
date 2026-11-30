@@ -31,7 +31,19 @@
     anchor.hidden = true;
   }
 
+  function showMaintenancePreviewBanner() {
+    if (document.querySelector("[data-maintenance-preview]")) return;
+    document.body.classList.add("is-maintenance-preview");
+    var banner = document.createElement("div");
+    banner.className = "maintenance-preview-banner";
+    banner.setAttribute("data-maintenance-preview", "");
+    banner.setAttribute("role", "status");
+    banner.innerHTML = "<strong>Sitio en mantenimiento</strong><span>Vista de administración</span>";
+    document.body.insertBefore(banner, document.body.firstChild);
+  }
+
   function apply(settings) {
+    if (settings && settings.maintenance === true) showMaintenancePreviewBanner();
     var pages = settings && settings.pages;
     if (!pages) return;
     var hidden = {};

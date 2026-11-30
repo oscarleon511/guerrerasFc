@@ -1848,6 +1848,8 @@
   }
 
   function settingsPanel() {
+    var maintenanceOn = settings && settings.maintenance === true;
+    var maintenance = "<article class=\"panel-card settings-card\"><h2>Mantenimiento</h2><p>Si está encendido, el sitio público muestra la página de mantenimiento con el plantel y el escudo. La administración sigue disponible, y con Ver el sitio puedes revisar las páginas normales mientras tienes la sesión abierta.</p><label class=\"switch\"><input type=\"checkbox\" data-maintenance-toggle" + (maintenanceOn ? " checked" : "") + "><span class=\"switch-track\" aria-hidden=\"true\"></span><span>Sitio en mantenimiento</span></label></article>";
     var codeField = totpEnabled ? "<label class=\"field\" for=\"password-code\">Código de verificación<input id=\"password-code\" inputmode=\"numeric\" autocomplete=\"one-time-code\" maxlength=\"8\" spellcheck=\"false\"></label>" : "";
     var password = "<article class=\"panel-card settings-card\"><h2>Contraseña</h2><p>La nueva contraseña necesita al menos 12 caracteres, con letras y números.</p><form id=\"password-form\" method=\"post\" action=\"/GFCCaliAdmin\" novalidate><p id=\"password-error\" class=\"form-error\" role=\"alert\" hidden></p><label class=\"field\" for=\"current-password\">Contraseña actual<input id=\"current-password\" type=\"password\" autocomplete=\"current-password\" maxlength=\"128\"></label><label class=\"field\" for=\"next-password\">Nueva contraseña<input id=\"next-password\" type=\"password\" autocomplete=\"new-password\" maxlength=\"128\"></label><label class=\"field\" for=\"confirm-password\">Confirmar contraseña<input id=\"confirm-password\" type=\"password\" autocomplete=\"new-password\" maxlength=\"128\"></label>" + codeField + "<div class=\"admin-actions\"><button class=\"btn\" type=\"submit\">Guardar contraseña</button></div></form></article>";
     var twoStep;
@@ -1858,7 +1860,7 @@
     } else {
       twoStep = "<article class=\"panel-card settings-card\"><h2>Verificación en dos pasos</h2><p>Protege el acceso con un código de una app de autenticación, además de la contraseña.</p><form id=\"totp-start-form\" method=\"post\" action=\"/GFCCaliAdmin\" novalidate><p id=\"totp-error\" class=\"form-error\" role=\"alert\" hidden></p><label class=\"field\" for=\"totp-start-password\">Contraseña actual<input id=\"totp-start-password\" type=\"password\" autocomplete=\"current-password\" maxlength=\"128\"></label><div class=\"admin-actions\"><button class=\"btn\" type=\"submit\">Configurar</button></div></form></article>";
     }
-    return "<div class=\"settings-layout\">" + password + twoStep + "</div>";
+    return "<div class=\"settings-layout\">" + maintenance + password + twoStep + "</div>";
   }
 
   function copySetup(value, okText) {
@@ -4094,7 +4096,8 @@
     button.disabled = true;
     api("/api/admin/settings", "PUT", {
       pages: settings.pages,
-      analytics: { googleId: googleId, googleOn: googleOn, facebookId: facebookId, facebookOn: facebookOn }
+      analytics: { googleId: googleId, googleOn: googleOn, facebookId: facebookId, facebookOn: facebookOn },
+      maintenance: settings.maintenance === true
     }).then(function (result) {
       button.disabled = false;
       if (!result.ok) return fail(result.data.error || "No se pudo guardar.");
@@ -5729,6 +5732,25 @@
   });
 
   app.addEventListener("change", function (event) {
+    var maintenanceToggle = event.target.closest("[data-maintenance-toggle]");
+    if (maintenanceToggle) {
+      var previousMaintenance = settings && settings.maintenance === true;
+      var nextMaintenance = maintenanceToggle.checked;
+      api("/api/admin/settings", "PUT", {
+        pages: settings.pages,
+        analytics: settings.analytics,
+        maintenance: nextMaintenance
+      }).then(function (result) {
+        if (!result.ok) {
+          maintenanceToggle.checked = previousMaintenance;
+          setStatus(result.data.error || "No se pudo guardar.");
+          return;
+        }
+        settings = result.data;
+        setStatus(nextMaintenance ? "El sitio público quedó en mantenimiento." : "El sitio público volvió a estar disponible.");
+      });
+      return;
+    }
     var input = event.target.closest("[data-visible]");
     if (!input) return;
     var id = input.getAttribute("data-visible");
@@ -5736,7 +5758,11 @@
     var previous = settings.pages[id].visible;
     settings.pages[id].visible = input.checked;
     settings.pages.inicio.visible = true;
-    api("/api/admin/settings", "PUT", { pages: settings.pages }).then(function (result) {
+    api("/api/admin/settings", "PUT", {
+      pages: settings.pages,
+      analytics: settings.analytics,
+      maintenance: settings.maintenance === true
+    }).then(function (result) {
       if (!result.ok) {
         settings.pages[id].visible = previous;
         input.checked = previous;

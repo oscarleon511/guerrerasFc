@@ -358,6 +358,82 @@ body > main { flex: 1 0 auto; min-width: 0; }
   color: var(--ink);
 }
 
+body.is-maintenance {
+  min-height: 100svh;
+  background: #101412;
+}
+
+.maintenance-preview-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 0.85rem;
+  min-height: 2.55rem;
+  padding: 0.55rem 1rem;
+  background: #7a4b00;
+  color: #fff8eb;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 8px 20px rgba(18, 18, 18, 0.18);
+}
+
+.maintenance-preview-banner strong {
+  font-weight: 700;
+}
+
+.maintenance-preview-banner span {
+  opacity: 0.92;
+}
+
+.maintenance-preview-banner span::before {
+  content: "·";
+  margin-right: 0.85rem;
+  opacity: 0.7;
+}
+
+body.is-maintenance-preview {
+  padding-top: 2.55rem;
+}
+
+body.is-maintenance-preview .site-header {
+  top: 2.55rem;
+}
+
+.site-header.is-maintenance {
+  background: transparent;
+  border-bottom: 0;
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 5;
+}
+
+.site-header.is-maintenance .nav-bar {
+  justify-content: flex-end;
+}
+
+.hero.is-maintenance {
+  min-height: 100svh;
+}
+
+.hero-maintenance-copy {
+  position: relative;
+  z-index: 1;
+  margin: 1rem 0 0;
+  max-width: min(28rem, 90vw);
+  color: var(--white);
+  font-size: 1.05rem;
+  line-height: 1.45;
+  text-align: center;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.55);
+}
+
 .kicker {
   margin: 0 0 0.55rem;
   font-weight: 600;

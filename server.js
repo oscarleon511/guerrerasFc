@@ -189,7 +189,7 @@ function cleanAnalytics(input, current) {
 function defaultSettings() {
   const pages = {};
   PAGE_IDS.forEach(function (id) { pages[id] = { visible: true }; });
-  return { pages: pages, analytics: blankAnalytics() };
+  return { pages: pages, analytics: blankAnalytics(), maintenance: false };
 }
 
 function readSettings() {
@@ -202,6 +202,7 @@ function readSettings() {
     settingsCache.pages.inicio.visible = true;
     const analytics = cleanAnalytics(settingsCache.analytics, { analytics: blankAnalytics() });
     settingsCache.analytics = analytics.error ? blankAnalytics() : analytics;
+    settingsCache.maintenance = settingsCache.maintenance === true;
   }
   return settingsCache;
 }
@@ -307,6 +308,27 @@ function sendHtml(res, status, html, extra) {
 
 function unavailablePage() {
   return "<!DOCTYPE html><html lang=\"es-CO\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Sección no disponible | Guerreras FC</title><link rel=\"stylesheet\" href=\"css/styles.css\"></head><body><main class=\"section\"><div class=\"wrap\"><p class=\"index\">Guerreras FC</p><h1>Esta sección no está disponible</h1><p>El club ocultó esta parte del sitio.</p><p><a class=\"btn\" href=\"index.html\">Volver al inicio</a></p></div></main></body></html>";
+}
+
+function maintenanceHeroSrc() {
+  try {
+    const photos = readAllPagePhotos().inicio || {};
+    if (photos.hero) return "/api/home-photos/media?slot=hero&file=" + encodeURIComponent(photos.hero);
+  } catch (error) {}
+  return "assets/plantel.jpg";
+}
+
+function maintenancePage() {
+  const hero = maintenanceHeroSrc();
+  return "<!DOCTYPE html><html lang=\"es-CO\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"><meta name=\"robots\" content=\"noindex\"><meta name=\"theme-color\" content=\"#39b0c4\"><title>Sitio en mantenimiento | Guerreras FC</title><link rel=\"icon\" href=\"assets/favicon.svg?v=3\" type=\"image/svg+xml\"><link rel=\"stylesheet\" href=\"css/styles.css?v=57\"><link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap\" rel=\"stylesheet\"></head><body class=\"is-maintenance\"><header class=\"site-header is-maintenance\"><div class=\"nav-bar\"><div class=\"header-start\" aria-hidden=\"true\"></div><div class=\"header-end\"><button class=\"header-join\" type=\"button\" data-join><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"8\" r=\"3.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"/><path d=\"M5.5 19.2c1.2-3 3.4-4.4 6.5-4.4s5.3 1.4 6.5 4.4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"/></svg>Únete</button></div></div></header><main id=\"contenido\"><section class=\"hero is-maintenance\"><img class=\"hero-photo\" src=\"" + hero + "\" width=\"1600\" height=\"848\" alt=\"Plantel de Guerreras FC en Cali.\" fetchpriority=\"high\" decoding=\"async\"><div class=\"hero-shade\" aria-hidden=\"true\"></div><div class=\"hero-copy\"><h1><img class=\"hero-logo\" src=\"assets/logo.png\" width=\"512\" height=\"512\" alt=\"Guerreras FC\"><span>El sitio está en mantenimiento</span></h1><p class=\"hero-maintenance-copy\">Estamos trabajando para mejorar Guerreras FC. Vuelve pronto.</p></div></section></main><script src=\"js/main.js\"></script></body></html>";
+}
+
+function isAdminPath(pathname) {
+  return pathname === "/GFCCaliAdmin" || pathname === "/GFCCaliAdmin.html";
+}
+
+function canBypassMaintenance(req) {
+  return Boolean(getSession(req));
 }
 
 function readRaw(req, limit) {
@@ -1803,7 +1825,8 @@ async function handleApi(req, res, pathname) {
     });
     const analytics = cleanAnalytics(body.analytics, current);
     if (analytics.error) return sendJson(res, 400, { error: analytics.error });
-    settingsCache = { pages: pages, analytics: analytics };
+    const maintenance = typeof body.maintenance === "boolean" ? body.maintenance : current.maintenance === true;
+    settingsCache = { pages: pages, analytics: analytics, maintenance: maintenance };
     writeJson(SETTINGS_FILE, settingsCache);
     return sendJson(res, 200, settingsCache);
   }
@@ -2199,16 +2222,26 @@ function safeFile(pathname) {
 
 function serveStatic(req, res, pathname) {
   const file = safeFile(pathname);
+  const maintenanceOn = readSettings().maintenance === true;
+  const bypassMaintenance = maintenanceOn && canBypassMaintenance(req);
   if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+    if (maintenanceOn && !isAdminPath(pathname) && !bypassMaintenance) {
+      sendHtml(res, 503, maintenancePage(), { "Retry-After": "3600" });
+      return;
+    }
     sendHtml(res, 404, unavailablePage().replace("Esta sección no está disponible", "Página no encontrada").replace("El club ocultó esta parte del sitio.", "Esa dirección no existe."));
     return;
   }
   const pageKey = PUBLIC_PAGES[pathname];
+  const ext = path.extname(file).toLowerCase();
+  if (ext === ".html" && !isAdminPath(pathname) && maintenanceOn && !bypassMaintenance) {
+    sendHtml(res, 503, maintenancePage(), { "Retry-After": "3600" });
+    return;
+  }
   if (pageKey && pageKey !== "inicio" && readSettings().pages[pageKey].visible === false) {
     sendHtml(res, 404, unavailablePage());
     return;
   }
-  const ext = path.extname(file).toLowerCase();
   const body = fs.readFileSync(file);
   const headers = baseHeaders({
     "Content-Type": TYPES[ext] || "application/octet-stream",

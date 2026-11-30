@@ -33,5 +33,6 @@
     "googleOn": false,
     "facebookId": "",
     "facebookOn": false
-  }
+  },
+  "maintenance": false
 }
