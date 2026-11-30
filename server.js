@@ -32,6 +32,8 @@ const HOME_PHOTOS_FILE = path.join(DATA, "home-photos.json");
 const PAGE_PHOTO_FILE = path.join(DATA, "page-photos.json");
 const PAGE_MEDIA = path.join(DATA, "page-media");
 const HISTORY_FILE = path.join(DATA, "history.json");
+const STORE_PRICES_FILE = path.join(DATA, "store-prices.json");
+const STORE_PRICE_KEYS = ["inscripcion", "mensualidad", "entrenamiento", "competencia"];
 const PAGE_PHOTO_SLOTS = {
   inicio: ["hero", "welcome", "skills", "exposure"],
   nosotras: ["family", "manager"]
@@ -724,6 +726,45 @@ function validHistory(list) {
 function storedHistory() {
   const stored = readJson(HISTORY_FILE, []);
   return Array.isArray(stored) ? stored : [];
+}
+
+function defaultStorePrices() {
+  return {
+    inscripcion: 70000,
+    mensualidad: 96000,
+    entrenamiento: 90000,
+    competencia: 100000
+  };
+}
+
+function cleanStorePrice(value) {
+  const amount = Number(value);
+  if (!Number.isInteger(amount) || amount < 1000 || amount > 99999999) return null;
+  return amount;
+}
+
+function validStorePrices(input) {
+  if (!input || typeof input !== "object") return null;
+  const prices = {};
+  for (let i = 0; i < STORE_PRICE_KEYS.length; i += 1) {
+    const key = STORE_PRICE_KEYS[i];
+    const amount = cleanStorePrice(input[key]);
+    if (amount == null) return null;
+    prices[key] = amount;
+  }
+  return prices;
+}
+
+function storedStorePrices() {
+  const defaults = defaultStorePrices();
+  const stored = readJson(STORE_PRICES_FILE, null);
+  if (!stored || typeof stored !== "object") return defaults;
+  const prices = {};
+  STORE_PRICE_KEYS.forEach(function (key) {
+    const amount = cleanStorePrice(stored[key]);
+    prices[key] = amount == null ? defaults[key] : amount;
+  });
+  return prices;
 }
 
 function cleanAddress(value) {
@@ -1740,6 +1781,9 @@ async function handleApi(req, res, pathname) {
   if (req.method === "GET" && pathname === "/api/history") {
     return sendJson(res, 200, { events: storedHistory() });
   }
+  if (req.method === "GET" && pathname === "/api/store-prices") {
+    return sendJson(res, 200, { prices: storedStorePrices() });
+  }
   if ((req.method === "GET" || req.method === "HEAD") && pathname === "/api/sponsors/media") {
     const query = new URL(req.url, "http://127.0.0.1").searchParams;
     const id = cleanText(query.get("id"), 40);
@@ -1883,6 +1927,14 @@ async function handleApi(req, res, pathname) {
     if (!events) return sendJson(res, 400, { error: "Revisa la fecha y la descripción del hecho." });
     writeJson(HISTORY_FILE, events);
     return sendJson(res, 200, { events: events });
+  }
+  if (req.method === "GET" && pathname === "/api/admin/store-prices") return sendJson(res, 200, { prices: storedStorePrices() });
+  if (req.method === "PUT" && pathname === "/api/admin/store-prices") {
+    const body = await readBody(req);
+    const prices = validStorePrices(body.prices || body);
+    if (!prices) return sendJson(res, 400, { error: "Revisa los montos. Usa números enteros en pesos, entre $1.000 y $99.999.999." });
+    writeJson(STORE_PRICES_FILE, prices);
+    return sendJson(res, 200, { prices: prices });
   }
   if (req.method === "GET" && pathname === "/api/admin/sponsors") return sendJson(res, 200, { sponsors: storedSponsors() });
   if (req.method === "PUT" && pathname === "/api/admin/sponsors") {

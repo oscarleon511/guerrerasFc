@@ -130,11 +130,63 @@
     refreshSend();
   }
 
+  function productPrice(id, fallback) {
+    var card = document.querySelector('.product[data-id="' + id + '"]');
+    var amount = card ? Number(card.getAttribute("data-price")) : NaN;
+    return Number.isFinite(amount) && amount > 0 ? amount : fallback;
+  }
+
   function addInscripcion() {
     var items = load();
     if (items.some(function (item) { return item.id === "inscripcion"; })) return;
-    items.push({ id: "inscripcion", name: "Inscripción", price: 70000, qty: 1, size: "" });
+    items.push({ id: "inscripcion", name: "Inscripción", price: productPrice("inscripcion", 70000), qty: 1, size: "" });
     save(items);
+  }
+
+  function applyStorePrices(prices) {
+    if (!prices || typeof prices !== "object") return;
+    var ids = ["inscripcion", "mensualidad", "entrenamiento", "competencia"];
+    ids.forEach(function (id) {
+      var amount = Number(prices[id]);
+      if (!Number.isFinite(amount) || amount <= 0) return;
+      var card = document.querySelector('.product[data-id="' + id + '"]');
+      if (!card) return;
+      card.setAttribute("data-price", String(Math.round(amount)));
+      var label = card.querySelector(".amount");
+      if (label) label.textContent = money(amount);
+    });
+    var note = document.querySelector(".note");
+    if (note && note.textContent.indexOf("guía de inscripción") !== -1) {
+      note.textContent = "Estos valores salen de la guía de inscripción: " +
+        money(prices.inscripcion) + ", " +
+        money(prices.mensualidad) + ", " +
+        money(prices.entrenamiento) + " y " +
+        money(prices.competencia) +
+        ". Confírmalos con el equipo, porque pueden cambiar.";
+    }
+    var metaBits = [
+      ["meta[name=\"description\"]", "Inscripción " + money(prices.inscripcion) + " y mensualidad " + money(prices.mensualidad) + " al fútbol femenino en Cali. Uniformes de Guerreras FC y pedido por WhatsApp al 314 677 7099."],
+      ["meta[property=\"og:description\"]", "Inscripción " + money(prices.inscripcion) + " y mensualidad " + money(prices.mensualidad) + " al fútbol femenino en Cali. Uniformes y pedido por WhatsApp."],
+      ["meta[name=\"twitter:description\"]", "Inscripción " + money(prices.inscripcion) + " y mensualidad " + money(prices.mensualidad) + " al fútbol femenino en Cali. Uniformes y pedido por WhatsApp."]
+    ];
+    metaBits.forEach(function (pair) {
+      var node = document.querySelector(pair[0]);
+      if (node) node.setAttribute("content", pair[1]);
+    });
+    var items = load().map(function (item) {
+      if (prices[item.id] != null) item.price = Number(prices[item.id]);
+      return item;
+    });
+    save(items);
+  }
+
+  if (document.querySelector(".products")) {
+    fetch("/api/store-prices", { cache: "no-store" })
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (data) {
+        if (data && data.prices) applyStorePrices(data.prices);
+      })
+      .catch(function () {});
   }
 
   function renderCart(items) {

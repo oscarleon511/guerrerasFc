@@ -98,6 +98,18 @@
   var editingHistory = "";
   var historyDraft = null;
   var historyFilters = { year: "", description: "" };
+  var storePrices = {
+    inscripcion: 70000,
+    mensualidad: 96000,
+    entrenamiento: 90000,
+    competencia: 100000
+  };
+  var storePriceFields = [
+    { id: "inscripcion", label: "Inscripción", hint: "Cuota de ingreso a Guerreras FC." },
+    { id: "mensualidad", label: "Mensualidad", hint: "Pago mensual de entrenamientos." },
+    { id: "entrenamiento", label: "Uniforme de entrenamiento", hint: "Camiseta, pantaloneta y medias para entrenar." },
+    { id: "competencia", label: "Uniforme de competencia", hint: "Camiseta, pantaloneta y medias para partidos y torneos." }
+  ];
   var historySort = { key: "", dir: "" };
   var selectedHistory = {};
 
@@ -3976,6 +3988,10 @@
       if (tab === "nosotras") syncHistorySelection();
       return;
     }
+    if (tab === "tienda" && site) {
+      panel.innerHTML = sitePanel(site) + storePricesSection();
+      return;
+    }
     if (site && site.id !== "beneficios" && site.id !== "patrocinadores" && site.id !== "sedes" && site.id !== "plantilla" && site.id !== "torneos") {
       panel.innerHTML = sitePanel(site);
       return;
@@ -4054,7 +4070,8 @@
       api("/api/admin/sponsors", "GET"),
       api("/api/admin/locations", "GET"),
       api("/api/admin/tournaments", "GET"),
-      api("/api/admin/history", "GET")
+      api("/api/admin/history", "GET"),
+      api("/api/admin/store-prices", "GET")
     ]).then(function (results) {
       if (!results[0].ok) throw new Error("session");
       settings = results[0].data;
@@ -4067,6 +4084,7 @@
       cupTeams = results[6].ok ? results[6].data.teams || [] : [];
       cupMatches = results[6].ok ? results[6].data.matches || [] : [];
       historyEvents = results[7].ok ? results[7].data.events || [] : [];
+      if (results[8].ok && results[8].data.prices) storePrices = normalizeStorePrices(results[8].data.prices);
       rememberBenefits();
       rememberSponsors();
     });
@@ -5221,6 +5239,14 @@
   }
 
   app.addEventListener("input", function (event) {
+    if (event.target.form && event.target.form.id === "store-prices-form" && event.target.name) {
+      var preview = event.target.form.querySelector("[data-store-preview=\"" + event.target.name + "\"]");
+      if (preview) {
+        var liveAmount = parseStorePriceInput(event.target.value);
+        preview.textContent = liveAmount == null ? "—" : moneyLabel(liveAmount);
+      }
+      return;
+    }
     var matchFilter = event.target.closest("[data-match-filter]");
     if (matchFilter && matchFilter.tagName !== "SELECT") {
       matchFilters[matchFilter.getAttribute("data-match-filter")] = matchFilter.value;
@@ -5827,6 +5853,11 @@
         else historyList.push(historyItem);
       } else historyList.push(historyItem);
       saveHistoryList(historyList, editingHistory ? "Hecho guardado." : "Hecho agregado.");
+      return;
+    }
+    if (event.target.id === "store-prices-form") {
+      event.preventDefault();
+      saveStorePrices(event.target);
       return;
     }
     if (event.target.id === "analytics-form") {
@@ -7165,6 +7196,94 @@
       head("date", "Fecha", "") +
       head("description", "Descripción", descriptionFilter) +
       "<th>Acciones</th></tr></thead><tbody id=\"history-rows\">" + historyRows() + "</tbody></table></div></section>";
+  }
+
+  function normalizeStorePrices(input) {
+    var next = {
+      inscripcion: 70000,
+      mensualidad: 96000,
+      entrenamiento: 90000,
+      competencia: 100000
+    };
+    if (!input || typeof input !== "object") return next;
+    storePriceFields.forEach(function (field) {
+      var amount = Number(input[field.id]);
+      if (Number.isInteger(amount) && amount >= 1000 && amount <= 99999999) next[field.id] = amount;
+    });
+    return next;
+  }
+
+  function moneyLabel(value) {
+    return "$" + Number(value).toLocaleString("es-CO");
+  }
+
+  function parseStorePriceInput(value) {
+    var digits = String(value == null ? "" : value).replace(/[^\d]/g, "");
+    if (!digits) return null;
+    var amount = Number(digits);
+    if (!Number.isInteger(amount) || amount < 1000 || amount > 99999999) return null;
+    return amount;
+  }
+
+  function storePricesSection() {
+    var fields = storePriceFields.map(function (field) {
+      var amount = storePrices[field.id];
+      return "<label class=\"field\" for=\"store-price-" + field.id + "\">" + escapeHtml(field.label) +
+        "<input id=\"store-price-" + field.id + "\" name=\"" + field.id + "\" type=\"text\" inputmode=\"numeric\" autocomplete=\"off\" spellcheck=\"false\" value=\"" + escapeHtml(String(amount)) + "\" maxlength=\"11\">" +
+        "<span class=\"field-hint\">" + escapeHtml(field.hint) + " Vista en el sitio: <strong data-store-preview=\"" + field.id + "\">" + moneyLabel(amount) + "</strong>.</span>" +
+        "</label>";
+    }).join("");
+    return "<article class=\"panel-card store-prices-card\">" +
+      "<form id=\"store-prices-form\">" +
+      "<h2>Montos de la tienda</h2>" +
+      "<p>Estos valores salen en la página Tienda y en el pedido por WhatsApp. Escríbelos en pesos colombianos, sin puntos ni comas.</p>" +
+      "<div class=\"store-price-grid\">" + fields + "</div>" +
+      "<p id=\"store-prices-error\" class=\"form-error\" role=\"alert\" hidden></p>" +
+      "<div class=\"admin-actions\"><button class=\"btn\" type=\"submit\">Guardar montos</button></div>" +
+      "</form></article>";
+  }
+
+  function setStorePricesError(message) {
+    var error = document.getElementById("store-prices-error");
+    if (!error) return;
+    error.hidden = !message;
+    error.textContent = message || "";
+  }
+
+  function saveStorePrices(form) {
+    setStorePricesError("");
+    var prices = {};
+    for (var i = 0; i < storePriceFields.length; i += 1) {
+      var field = storePriceFields[i];
+      var amount = parseStorePriceInput(form[field.id] && form[field.id].value);
+      if (amount == null) {
+        setStorePricesError("Revisa " + field.label.toLowerCase() + ". Usa un número entero entre 1000 y 99999999.");
+        if (form[field.id]) form[field.id].focus();
+        return;
+      }
+      prices[field.id] = amount;
+      form[field.id].value = String(amount);
+      var preview = form.querySelector("[data-store-preview=\"" + field.id + "\"]");
+      if (preview) preview.textContent = moneyLabel(amount);
+    }
+    var button = form.querySelector("button[type=\"submit\"]");
+    if (button) button.disabled = true;
+    setStatus("Guardando montos…");
+    api("/api/admin/store-prices", "PUT", { prices: prices }).then(function (result) {
+      if (button) button.disabled = false;
+      if (!result.ok) {
+        setStatus("");
+        setStorePricesError(result.data.error || "No se pudieron guardar los montos.");
+        return;
+      }
+      storePrices = normalizeStorePrices(result.data.prices || prices);
+      setStatus("Montos de la tienda guardados.");
+      render();
+    }).catch(function () {
+      if (button) button.disabled = false;
+      setStatus("");
+      setStorePricesError("No se pudieron guardar los montos.");
+    });
   }
 
   function openHistoryForm(id) {
