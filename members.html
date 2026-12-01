@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=65">
+  <link rel="stylesheet" href="css/styles.css?v=70">
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -87,7 +87,12 @@
             <input id="member-document" name="documentId" type="text" maxlength="40" autocomplete="username" spellcheck="false" required>
           </label>
           <label class="field" for="member-password">Password
-            <input id="member-password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+            <span class="password-field">
+              <input id="member-password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+              <button class="password-toggle" type="button" data-password-toggle aria-label="Mostrar contraseña" title="Mostrar contraseña">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5c-5 0-9.3 3.1-11 7 1.7 3.9 6 7 11 7s9.3-3.1 11-7c-1.7-3.9-6-7-11-7zm0 12a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>
+              </button>
+            </span>
           </label>
           <button class="btn" type="submit">Entrar</button>
         </form>
@@ -162,6 +167,57 @@
                   <input id="member-shoe-size" name="shoeSize" type="text" maxlength="10">
                 </label>
               </div>
+            </div>
+          </details>
+
+          <details class="member-section" open data-member-section="password">
+            <summary class="member-section-toggle">
+              <span>Contraseña</span>
+              <span class="member-section-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="member-section-body">
+              <p class="field-hint">Tu usuario es siempre tu documento. Elige una contraseña nueva que cumpla todos los requisitos de abajo.</p>
+              <div class="member-grid">
+                <label class="field" for="member-username">Usuario (documento)
+                  <input id="member-username" data-member-username type="text" readonly autocomplete="username">
+                </label>
+                <label class="field" for="member-current-password">Contraseña actual
+                  <span class="password-field">
+                    <input id="member-current-password" data-member-current-password type="password" autocomplete="current-password" maxlength="128">
+                    <button class="password-toggle" type="button" data-password-toggle aria-label="Mostrar contraseña" title="Mostrar contraseña">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5c-5 0-9.3 3.1-11 7 1.7 3.9 6 7 11 7s9.3-3.1 11-7c-1.7-3.9-6-7-11-7zm0 12a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>
+                    </button>
+                  </span>
+                </label>
+                <label class="field member-new-password-field" for="member-new-password">Nueva contraseña
+                  <span class="password-field">
+                    <input id="member-new-password" data-member-new-password type="password" autocomplete="new-password" maxlength="128">
+                    <button class="password-toggle" type="button" data-password-toggle aria-label="Mostrar contraseña" title="Mostrar contraseña">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5c-5 0-9.3 3.1-11 7 1.7 3.9 6 7 11 7s9.3-3.1 11-7c-1.7-3.9-6-7-11-7zm0 12a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>
+                    </button>
+                  </span>
+                </label>
+                <ul class="password-hint" data-member-password-hint aria-live="polite">
+                  <li data-rule="length">Mínimo 8 caracteres</li>
+                  <li data-rule="lower">Una letra minúscula (a-z)</li>
+                  <li data-rule="upper">Una letra mayúscula (A-Z)</li>
+                  <li data-rule="digit">Un número (0-9)</li>
+                  <li data-rule="special">Un carácter especial (!@#$%…)</li>
+                </ul>
+                <label class="field" for="member-confirm-password">Confirmar nueva contraseña
+                  <span class="password-field">
+                    <input id="member-confirm-password" data-member-confirm-password type="password" autocomplete="new-password" maxlength="128">
+                    <button class="password-toggle" type="button" data-password-toggle aria-label="Mostrar contraseña" title="Mostrar contraseña">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5c-5 0-9.3 3.1-11 7 1.7 3.9 6 7 11 7s9.3-3.1 11-7c-1.7-3.9-6-7-11-7zm0 12a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>
+                    </button>
+                  </span>
+                </label>
+              </div>
+              <p class="form-error member-password-error" data-member-password-error role="alert" hidden></p>
+              <div class="member-password-actions">
+                <button class="btn btn-ghost" type="button" data-member-password-save>Cambiar contraseña</button>
+              </div>
+              <p class="member-password-success" data-member-password-success role="status" hidden></p>
             </div>
           </details>
 
@@ -295,6 +351,6 @@
   <script src="js/visibility.js?v=8"></script>
   <script src="js/main.js?v=8"></script>
   <script src="js/qrcode.min.js"></script>
-  <script src="js/members.js?v=12"></script>
+  <script src="js/members.js?v=17"></script>
 </body>
 </html>

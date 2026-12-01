@@ -106,6 +106,7 @@ const STATUSES = ["active", "paymentApproval", "fullRide", "suspended", "pending
 const sessions = new Map();
 const memberSessions = new Map();
 const loginAttempts = new Map();
+const memberLoginAttempts = new Map();
 const loginTickets = new Map();
 const totpPending = new Map();
 let settingsCache = null;
@@ -293,23 +294,25 @@ function csrfOk(req, session) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-function locked(ip) {
-  const bucket = loginAttempts.get(ip);
+function locked(ip, store) {
+  const attempts = store || loginAttempts;
+  const bucket = attempts.get(ip);
   if (!bucket) return false;
   if (bucket.until && bucket.until > Date.now()) return true;
-  if (bucket.until && bucket.until <= Date.now()) loginAttempts.delete(ip);
+  if (bucket.until && bucket.until <= Date.now()) attempts.delete(ip);
   return false;
 }
 
-function markFailure(ip) {
+function markFailure(ip, store) {
+  const attempts = store || loginAttempts;
   const now = Date.now();
-  const bucket = loginAttempts.get(ip) || { fails: 0, until: 0 };
+  const bucket = attempts.get(ip) || { fails: 0, until: 0 };
   bucket.fails += 1;
   if (bucket.fails >= MAX_FAILS) {
     bucket.until = now + LOCK_MS;
     bucket.fails = 0;
   }
-  loginAttempts.set(ip, bucket);
+  attempts.set(ip, bucket);
 }
 
 function baseHeaders(extra) {
@@ -928,17 +931,30 @@ function generateMemberPassword() {
 function memberAuthMeta(record, now) {
   const current = now || Date.now();
   if (!record || typeof record !== "object") {
-    return { memberAccess: false, memberPasswordExpiresAt: null, memberPasswordRevealable: false };
+    return {
+      memberAccess: false,
+      memberPasswordExpiresAt: null,
+      memberPasswordRevealable: false,
+      memberPasswordChangedByMember: false
+    };
   }
   const expiresAt = Number(record.expiresAt);
   const temp = record.temp === true && Number.isFinite(expiresAt);
   if (temp && expiresAt <= current) {
-    return { memberAccess: false, memberPasswordExpiresAt: null, memberPasswordRevealable: false };
+    return {
+      memberAccess: false,
+      memberPasswordExpiresAt: null,
+      memberPasswordRevealable: false,
+      memberPasswordChangedByMember: false
+    };
   }
+  const revealable = temp && Boolean(record.tempPlain);
+  const changedByMember = record.changedByMember === true && !revealable;
   return {
     memberAccess: true,
     memberPasswordExpiresAt: temp ? expiresAt : null,
-    memberPasswordRevealable: temp && Boolean(record.tempPlain)
+    memberPasswordRevealable: revealable,
+    memberPasswordChangedByMember: changedByMember
   };
 }
 
@@ -953,12 +969,29 @@ function pruneMemberAuthRecord(playerId, auth) {
   return false;
 }
 
+function memberPasswordFormatError(password) {
+  const pass = String(password || "");
+  if (pass.length < 8 || pass.length > 128) {
+    return "La contraseña debe tener entre 8 y 128 caracteres.";
+  }
+  if (!/[a-z]/.test(pass)) return "La contraseña debe incluir al menos una letra minúscula.";
+  if (!/[A-Z]/.test(pass)) return "La contraseña debe incluir al menos una letra mayúscula.";
+  if (!/[0-9]/.test(pass)) return "La contraseña debe incluir al menos un número.";
+  if (!/[^A-Za-z0-9]/.test(pass)) return "La contraseña debe incluir al menos un carácter especial.";
+  return "";
+}
+
 function setMemberPasswordRecord(playerId, password, options) {
   const id = cleanText(playerId, 40);
   const pass = String(password || "");
   const opts = options || {};
   if (!ID.test(id)) return { error: "No se encontró la jugadora." };
-  if (pass.length < 8 || pass.length > 128) return { error: "La contraseña Members necesita entre 8 y 128 caracteres." };
+  if (opts.temporary) {
+    if (pass.length < 8 || pass.length > 128) return { error: "La contraseña Members necesita entre 8 y 128 caracteres." };
+  } else {
+    const formatError = memberPasswordFormatError(pass);
+    if (formatError) return { error: formatError };
+  }
   const salt = crypto.randomBytes(16);
   const hash = crypto.scryptSync(pass, salt, 32, SCRYPT);
   const auth = readMemberAuth();
@@ -973,6 +1006,9 @@ function setMemberPasswordRecord(playerId, password, options) {
     record.temp = true;
     record.tempPlain = pass;
     record.expiresAt = Date.now() + MEMBER_TEMP_MS;
+  } else {
+    record.changedByMember = true;
+    record.changedAt = new Date().toISOString();
   }
   auth[id] = record;
   writeMemberAuth(auth);
@@ -981,7 +1017,8 @@ function setMemberPasswordRecord(playerId, password, options) {
     password: opts.temporary ? pass : undefined,
     expiresAt: record.expiresAt || null,
     memberAccess: true,
-    memberPasswordRevealable: Boolean(opts.temporary)
+    memberPasswordRevealable: Boolean(opts.temporary),
+    memberPasswordChangedByMember: !opts.temporary
   };
 }
 
@@ -1002,7 +1039,8 @@ function revealMemberPassword(playerId) {
       password: null,
       expiresAt: meta.memberPasswordExpiresAt,
       memberAccess: meta.memberAccess,
-      memberPasswordRevealable: false
+      memberPasswordRevealable: false,
+      memberPasswordChangedByMember: meta.memberPasswordChangedByMember
     };
   }
   return {
@@ -1010,27 +1048,9 @@ function revealMemberPassword(playerId) {
     password: String(record.tempPlain || ""),
     expiresAt: meta.memberPasswordExpiresAt,
     memberAccess: true,
-    memberPasswordRevealable: true
+    memberPasswordRevealable: true,
+    memberPasswordChangedByMember: false
   };
-}
-
-function consumeMemberTempPassword(playerId) {
-  const id = cleanText(playerId, 40);
-  if (!ID.test(id)) return;
-  const auth = readMemberAuth();
-  const record = auth[id];
-  if (!record || record.temp !== true) return;
-  const expiresAt = Number(record.expiresAt);
-  if (Number.isFinite(expiresAt) && expiresAt <= Date.now()) {
-    delete auth[id];
-    writeMemberAuth(auth);
-    return;
-  }
-  delete record.temp;
-  delete record.tempPlain;
-  delete record.expiresAt;
-  auth[id] = record;
-  writeMemberAuth(auth);
 }
 
 function ageFromBirthdate(value) {
@@ -1114,6 +1134,7 @@ function withMemberAccess(players) {
     copy.memberAccess = meta.memberAccess;
     copy.memberPasswordExpiresAt = meta.memberPasswordExpiresAt;
     copy.memberPasswordRevealable = meta.memberPasswordRevealable;
+    copy.memberPasswordChangedByMember = meta.memberPasswordChangedByMember;
     return copy;
   });
   if (changed) writeMemberAuth(auth);
@@ -1141,7 +1162,6 @@ async function memberPasswordMatches(playerId, password) {
 }
 
 function startMemberSession(req, res, player) {
-  consumeMemberTempPassword(player.id);
   const id = crypto.randomBytes(32).toString("hex");
   const csrf = crypto.randomBytes(32).toString("hex");
   const now = Date.now();
@@ -1155,21 +1175,26 @@ function startMemberSession(req, res, player) {
 async function memberLogin(req, res) {
   if (!sameOrigin(req)) return sendJson(res, 403, { error: "Solicitud rechazada." });
   const ip = clientIp(req);
-  if (locked(ip)) return sendJson(res, 429, { error: "Demasiados intentos. Espera unos minutos." });
   const body = await readBody(req);
   const documentId = cleanText(body.documentId, 40);
   const password = String(body.password || "");
   if (!documentId || password.length < 1 || password.length > 128) {
-    markFailure(ip);
+    if (locked(ip, memberLoginAttempts)) {
+      return sendJson(res, 429, { error: "Demasiados intentos. Espera unos minutos." });
+    }
+    markFailure(ip, memberLoginAttempts);
     return sendJson(res, 401, { error: "Documento o contraseña incorrectos." });
   }
   const player = findPlayerByDocument(documentId);
   const ok = player ? await memberPasswordMatches(player.id, password) : await memberPasswordMatches("", password);
   if (!player || !ok) {
-    markFailure(ip);
+    if (locked(ip, memberLoginAttempts)) {
+      return sendJson(res, 429, { error: "Demasiados intentos. Espera unos minutos." });
+    }
+    markFailure(ip, memberLoginAttempts);
     return sendJson(res, 401, { error: "Documento o contraseña incorrectos." });
   }
-  loginAttempts.delete(ip);
+  memberLoginAttempts.delete(ip);
   return startMemberSession(req, res, player);
 }
 
@@ -2220,6 +2245,32 @@ async function handleApi(req, res, pathname) {
     writeJson(ROSTER_FILE, roster);
     return sendJson(res, 200, { profile: publicMemberProfile(updated.player) });
   }
+  if (req.method === "POST" && pathname === "/api/member/password") {
+    const member = getMemberSession(req);
+    if (!member) return sendJson(res, 401, { error: "Debes iniciar sesión." });
+    const type = String(req.headers["content-type"] || "");
+    if (!type.includes("application/json")) return sendJson(res, 415, { error: "Solicitud rechazada." });
+    if (!sameOrigin(req) || !memberCsrfOk(req, member)) return sendJson(res, 403, { error: "Solicitud rechazada." });
+    const body = await readBody(req);
+    const currentPassword = String(body.currentPassword || "");
+    const newPassword = String(body.newPassword || "");
+    const confirmPassword = String(body.confirmPassword || "");
+    if (!currentPassword) return sendJson(res, 400, { error: "Escribe tu contraseña actual." });
+    if (newPassword !== confirmPassword) return sendJson(res, 400, { error: "La confirmación no coincide con la nueva contraseña." });
+    const formatError = memberPasswordFormatError(newPassword);
+    if (formatError) return sendJson(res, 400, { error: formatError });
+    if (currentPassword === newPassword) {
+      return sendJson(res, 400, { error: "La nueva contraseña debe ser diferente a la actual." });
+    }
+    const player = findPlayerById(member.playerId);
+    if (!player) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+    const ok = await memberPasswordMatches(member.playerId, currentPassword);
+    if (!ok) return sendJson(res, 400, { error: "La contraseña actual no es correcta." });
+    const saved = setMemberPasswordRecord(member.playerId, newPassword, { temporary: false });
+    if (saved.error) return sendJson(res, 400, { error: saved.error });
+    memberLoginAttempts.clear();
+    return sendJson(res, 200, { ok: true, profile: publicMemberProfile(player) });
+  }
   if (req.method === "POST" && pathname === "/api/member/photo") {
     const member = getMemberSession(req);
     if (!member) return sendJson(res, 401, { error: "Debes iniciar sesión." });
@@ -2810,6 +2861,7 @@ async function handleApi(req, res, pathname) {
     if (incomingDocument) writeJson(ROSTER_FILE, roster);
     const result = generateMemberPasswordRecord(id);
     if (result.error) return sendJson(res, 400, { error: result.error });
+    memberLoginAttempts.clear();
     return sendJson(res, 200, result);
   }
   if (req.method === "GET" && pathname === "/api/admin/roster/photo") {

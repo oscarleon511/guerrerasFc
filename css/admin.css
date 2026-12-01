@@ -1476,6 +1476,16 @@ dialog.player-info-dialog {
   font-weight: 700;
 }
 
+.member-pass-changed {
+  margin: 0.65rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #e6d59a;
+  border-radius: 0.55rem;
+  background: #fff8db;
+  color: var(--ink);
+  font-weight: 700;
+}
+
 .player-info-dialog .admin-actions {
   display: flex;
   flex: none;

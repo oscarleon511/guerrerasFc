@@ -347,7 +347,7 @@
     patrocinadores: navIcon("<path d=\"m12 3.8 2.1 4.4 4.8.7-3.5 3.4.8 4.8L12 14.8 7.8 17.1l.8-4.8L5.1 8.9l4.8-.7Z\"" + navStroke + "></path>"),
     beneficios: navIcon("<path d=\"M4 10h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V10ZM3 7h18v3H3ZM12 7v13M12 7c0-2.2-1.6-3.5-3-3.5S7.2 5 8.4 6.4C9.4 7.6 12 7 12 7Zm0 0c0-2.2 1.6-3.5 3-3.5s1.8 1.5.6 2.9C14.6 7.6 12 7 12 7Z\"" + navStroke + "></path>"),
     tienda: navIcon("<path d=\"M6 8h12l-1 12H7L6 8ZM9 8V6.5a3 3 0 0 1 6 0V8\"" + navStroke + "></path>"),
-    members: navIcon("<path d=\"M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM16 11a2.4 2.4 0 1 0 0-4.8A2.4 2.4 0 0 0 16 11ZM3.8 19c.5-2.5 2.6-4 4.7-4s4.2 1.5 4.7 4M14.8 15.2c1.4.2 2.7 1 3.5 2.2.5.8.9 1.6 1 2.6\"" + navStroke + "></path><path d=\"M18.5 8.2v3.2M17 9.8h3\"" + navStroke + "></path>"),
+    members: navIcon("<rect x=\"4\" y=\"5\" width=\"16\" height=\"14\" rx=\"2\"" + navStroke + "></rect><circle cx=\"9.2\" cy=\"11\" r=\"2.1\"" + navStroke + "></circle><path d=\"M6.6 16.2c.4-1.5 1.6-2.4 2.6-2.4s2.2.9 2.6 2.4M13.4 10.2h4.2M13.4 13.2h4.2M13.4 16.2h2.8\"" + navStroke + "></path>"),
     torneos: navIcon("<path d=\"M8 4h8v2a4 4 0 0 1-8 0V4Z\"" + navStroke + "></path><path d=\"M8 5H5.5A2.5 2.5 0 0 0 8 8.5M16 5h2.5A2.5 2.5 0 0 1 16 8.5M12 10v2.2M9.5 20h5M10 14.5h4V20h-4Z\"" + navStroke + "></path>"),
     telemetria: navIcon("<path d=\"M4 19V11M12 19V5M20 19v-7M3 19h18\"" + navStroke + "></path>"),
     eventos: navIcon("<path d=\"M5 6h14v14H5V6ZM5 10h14M8 4v4M16 4v4\"" + navStroke + "></path>"),
@@ -5040,7 +5040,14 @@
   });
 
   var memberPassTimer = null;
-  var memberPassState = { id: "", password: "", expiresAt: null, visible: false };
+  var memberPassState = {
+    id: "",
+    password: "",
+    expiresAt: null,
+    visible: false,
+    changedByMember: false,
+    memberAccess: false
+  };
 
   function clearMemberPassTimer() {
     if (memberPassTimer) {
@@ -5059,12 +5066,24 @@
     return pad(hours) + ":" + pad(minutes) + ":" + pad(seconds);
   }
 
+  function memberPassHintText(state, player) {
+    if (state && state.password && state.expiresAt && Number(state.expiresAt) > Date.now()) {
+      return "Comparte esta contraseña con la jugadora. Sigue visible aquí durante 2 horas, aunque salgas y vuelvas a Info. Deja de mostrarse al expirar o cuando ella la cambie por una propia.";
+    }
+    if ((state && state.changedByMember) || (player && player.memberPasswordChangedByMember)) {
+      return "La contraseña fue cambiada por la miembro. Ya no se puede ver la temporal. Genera una nueva si necesita restablecerla.";
+    }
+    if ((state && state.memberAccess) || (player && player.memberAccess)) {
+      return "La jugadora ya tiene acceso Members. Puedes generar una nueva contraseña temporal si necesita restablecerlo.";
+    }
+    return "Todavía no hay contraseña. Genera una después de guardar el documento.";
+  }
+
   function memberPassPanelHtml(item) {
     var expiresAt = item && item.memberPasswordExpiresAt ? Number(item.memberPasswordExpiresAt) : null;
     var revealable = item && item.memberPasswordRevealable === true && expiresAt && expiresAt > Date.now();
-    var hasAccess = item && item.memberAccess === true;
     return "<div class=\"wide member-pass-card\">" +
-      "<p>Genera o restablece una contraseña temporal. La jugadora tiene 2 horas para entrar a Members con ella. Cuando entra a su perfil, la contraseña queda activa y deja de mostrarse aquí.</p>" +
+      "<p>Genera o restablece una contraseña temporal. La jugadora tiene 2 horas para usarla. Mientras no la cambie por una propia, puedes volver a verla aquí dentro de esas 2 horas.</p>" +
       "<div class=\"member-pass-actions\">" +
       "<button class=\"btn\" type=\"button\" data-generate-member-password>Generar / restablecer contraseña</button>" +
       "</div>" +
@@ -5077,12 +5096,9 @@
       "</span></label>" +
       "<p class=\"member-pass-timer\" data-member-pass-timer role=\"status\">Disponible por 02:00:00</p>" +
       "</div>" +
+      "<p class=\"member-pass-changed\" data-member-pass-changed hidden role=\"status\">La contraseña fue cambiada por la miembro.</p>" +
       "<p class=\"field-hint\" data-member-pass-hint>" +
-      (revealable
-        ? "Hay una contraseña temporal lista para compartir."
-        : (hasAccess
-          ? "La jugadora ya tiene acceso Members. Puedes generar una nueva contraseña temporal si necesita restablecerlo."
-          : "Todavía no hay contraseña. Genera una después de guardar el documento.")) +
+      memberPassHintText(null, item) +
       "</p></div>";
   }
 
@@ -5092,28 +5108,29 @@
     var showBtn = document.querySelector("[data-member-pass-show]");
     var timer = document.querySelector("[data-member-pass-timer]");
     var hint = document.querySelector("[data-member-pass-hint]");
+    var changedNote = document.querySelector("[data-member-pass-changed]");
     if (!panel || !input || !timer) return;
     var expiresAt = Number(memberPassState.expiresAt);
-    var active = memberPassState.password && Number.isFinite(expiresAt) && expiresAt > Date.now();
+    var active = Boolean(memberPassState.password) && Number.isFinite(expiresAt) && expiresAt > Date.now();
+    var player = players.filter(function (item) { return item.id === memberPassState.id; })[0];
+    var changedByMember = memberPassState.changedByMember || (player && player.memberPasswordChangedByMember === true);
     panel.hidden = !active;
+    if (changedNote) {
+      changedNote.hidden = !(!active && changedByMember);
+    }
     if (!active) {
       input.value = "";
       memberPassState.visible = false;
       if (showBtn) showBtn.textContent = "Mostrar contraseña";
       clearMemberPassTimer();
-      if (hint) {
-        var player = players.filter(function (item) { return item.id === memberPassState.id; })[0];
-        hint.textContent = player && player.memberAccess
-          ? "La jugadora ya tiene acceso Members. Puedes generar una nueva contraseña temporal si necesita restablecerlo."
-          : "Todavía no hay contraseña. Genera una después de guardar el documento.";
-      }
+      if (hint) hint.textContent = memberPassHintText(memberPassState, player);
       return;
     }
     input.type = memberPassState.visible ? "text" : "password";
     input.value = memberPassState.password;
     if (showBtn) showBtn.textContent = memberPassState.visible ? "Ocultar contraseña" : "Mostrar contraseña";
     timer.textContent = "Disponible por " + formatMemberPassCountdown(expiresAt);
-    if (hint) hint.textContent = "Comparte esta contraseña con la jugadora. Expira cuando se acaba el contador o cuando ella entra a su perfil.";
+    if (hint) hint.textContent = memberPassHintText(memberPassState, player);
   }
 
   function startMemberPassTimer() {
@@ -5139,26 +5156,45 @@
   }
 
   function loadMemberPassState(playerId) {
-    memberPassState = { id: playerId || "", password: "", expiresAt: null, visible: false };
+    var player = players.filter(function (item) { return item.id === playerId; })[0];
+    memberPassState = {
+      id: playerId || "",
+      password: "",
+      expiresAt: null,
+      visible: false,
+      changedByMember: !!(player && player.memberPasswordChangedByMember),
+      memberAccess: !!(player && player.memberAccess)
+    };
     clearMemberPassTimer();
     paintMemberPassPanel();
     if (!playerId) return;
     api("/api/admin/roster/member-password?id=" + encodeURIComponent(playerId), "GET").then(function (result) {
       if (!result.ok || memberPassState.id !== playerId) return;
+      memberPassState.changedByMember = result.data.memberPasswordChangedByMember === true;
+      memberPassState.memberAccess = result.data.memberAccess === true;
+      var listed = players.filter(function (item) { return item.id === playerId; })[0];
+      if (listed) {
+        listed.memberAccess = memberPassState.memberAccess;
+        listed.memberPasswordChangedByMember = memberPassState.changedByMember;
+        listed.memberPasswordRevealable = result.data.memberPasswordRevealable === true;
+        listed.memberPasswordExpiresAt = result.data.expiresAt || null;
+      }
       if (result.data.password && result.data.expiresAt) {
-        memberPassState.password = result.data.password;
+        memberPassState.password = String(result.data.password);
         memberPassState.expiresAt = Number(result.data.expiresAt);
-        var player = players.filter(function (item) { return item.id === playerId; })[0];
-        if (player) {
-          player.memberAccess = true;
-          player.memberPasswordExpiresAt = memberPassState.expiresAt;
-          player.memberPasswordRevealable = true;
+        memberPassState.changedByMember = false;
+        if (listed) {
+          listed.memberPasswordExpiresAt = memberPassState.expiresAt;
+          listed.memberPasswordRevealable = true;
+          listed.memberPasswordChangedByMember = false;
         }
         startMemberPassTimer();
         return;
       }
       paintMemberPassPanel();
-    }).catch(function () {});
+    }).catch(function () {
+      paintMemberPassPanel();
+    });
   }
 
   function generateMemberPassword() {
@@ -5182,11 +5218,14 @@
       memberPassState.password = result.data.password || "";
       memberPassState.expiresAt = Number(result.data.expiresAt) || null;
       memberPassState.visible = false;
+      memberPassState.changedByMember = false;
+      memberPassState.memberAccess = true;
       var player = players.filter(function (item) { return item.id === infoDraft.id; })[0];
       if (player) {
         player.memberAccess = true;
         player.memberPasswordExpiresAt = memberPassState.expiresAt;
         player.memberPasswordRevealable = true;
+        player.memberPasswordChangedByMember = false;
         if (documentId) player.documentId = documentId;
       }
       startMemberPassTimer();

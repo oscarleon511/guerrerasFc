@@ -29,6 +29,14 @@
   var paymentSubmit = document.querySelector("[data-member-payment-submit]");
   var paymentCancel = document.querySelector("[data-member-payment-cancel]");
   var paymentHistory = document.querySelector("[data-member-payment-history]");
+  var usernameInput = document.querySelector("[data-member-username]");
+  var currentPasswordInput = document.querySelector("[data-member-current-password]");
+  var newPasswordInput = document.querySelector("[data-member-new-password]");
+  var confirmPasswordInput = document.querySelector("[data-member-confirm-password]");
+  var passwordSaveButton = document.querySelector("[data-member-password-save]");
+  var passwordError = document.querySelector("[data-member-password-error]");
+  var passwordHint = document.querySelector("[data-member-password-hint]");
+  var passwordSuccess = document.querySelector("[data-member-password-success]");
   var currentProfile = null;
   var paymentDraft = { paymentId: "", dataUrl: "", proof: "" };
   var VIP_STATUSES = {
@@ -142,10 +150,104 @@
     if (position) position.textContent = textOrDash(profile.position);
     if (shirtNumber) shirtNumber.textContent = textOrDash(profile.shirtNumber);
     if (heading) heading.textContent = profile.name || "Tu perfil";
+    if (usernameInput) usernameInput.value = profile.documentId || "";
+    clearPasswordFields();
+    showPasswordSuccess("");
     paintAvatar(profile);
     paintVipButton(profile);
     paintPaymentHistory(profile);
     paintPaymentButton(profile);
+  }
+
+  function clearPasswordFields() {
+    if (currentPasswordInput) currentPasswordInput.value = "";
+    if (newPasswordInput) {
+      newPasswordInput.value = "";
+      newPasswordInput.classList.remove("is-invalid");
+    }
+    if (confirmPasswordInput) {
+      confirmPasswordInput.value = "";
+      confirmPasswordInput.classList.remove("is-invalid");
+    }
+    paintPasswordHint("");
+    document.querySelectorAll(".password-field [data-password-toggle]").forEach(function (button) {
+      setPasswordVisibility(button, false);
+    });
+  }
+
+  function showPasswordError(message) {
+    if (!passwordError) {
+      showError(profileError, message);
+      return;
+    }
+    showError(profileError, "");
+    showError(passwordError, message);
+    if (message) {
+      passwordError.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
+  function showPasswordSuccess(message) {
+    if (!passwordSuccess) return;
+    passwordSuccess.hidden = !message;
+    passwordSuccess.textContent = message || "";
+    if (message) {
+      passwordSuccess.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
+  function passwordFormatError(password) {
+    var pass = String(password || "");
+    if (pass.length < 8 || pass.length > 128) return "La contraseña debe tener entre 8 y 128 caracteres.";
+    if (!/[a-z]/.test(pass)) return "La contraseña debe incluir al menos una letra minúscula.";
+    if (!/[A-Z]/.test(pass)) return "La contraseña debe incluir al menos una letra mayúscula.";
+    if (!/[0-9]/.test(pass)) return "La contraseña debe incluir al menos un número.";
+    if (!/[^A-Za-z0-9]/.test(pass)) return "La contraseña debe incluir al menos un carácter especial.";
+    return "";
+  }
+
+  function passwordRuleState(password) {
+    var pass = String(password || "");
+    return {
+      length: pass.length >= 8 && pass.length <= 128,
+      lower: /[a-z]/.test(pass),
+      upper: /[A-Z]/.test(pass),
+      digit: /[0-9]/.test(pass),
+      special: /[^A-Za-z0-9]/.test(pass)
+    };
+  }
+
+  function paintPasswordHint(password) {
+    if (!passwordHint) return;
+    var state = passwordRuleState(password);
+    Object.keys(state).forEach(function (rule) {
+      var item = passwordHint.querySelector('[data-rule="' + rule + '"]');
+      if (!item) return;
+      item.classList.toggle("is-met", state[rule]);
+    });
+  }
+
+  function setPasswordVisibility(button, visible) {
+    var wrap = button && button.closest(".password-field");
+    var input = wrap && wrap.querySelector("input");
+    if (!button || !input) return;
+    input.type = visible ? "text" : "password";
+    button.setAttribute("aria-label", visible ? "Ocultar contraseña" : "Mostrar contraseña");
+    button.setAttribute("title", visible ? "Ocultar contraseña" : "Mostrar contraseña");
+    button.classList.toggle("is-visible", visible);
+  }
+
+  function bindPasswordToggles(root) {
+    (root || document).querySelectorAll("[data-password-toggle]").forEach(function (button) {
+      if (button.dataset.bound === "1") return;
+      button.dataset.bound = "1";
+      button.addEventListener("click", function () {
+        var wrap = button.closest(".password-field");
+        var input = wrap && wrap.querySelector("input");
+        if (!input) return;
+        setPasswordVisibility(button, input.type === "password");
+      });
+    });
   }
 
   function showLogin() {
@@ -159,6 +261,10 @@
     if (paymentHistory) {
       paymentHistory.innerHTML = "<tr><td class=\"member-payment-empty\" colspan=\"5\">Aún no has enviado pagos.</td></tr>";
     }
+    clearPasswordFields();
+    showPasswordError("");
+    showPasswordSuccess("");
+    if (usernameInput) usernameInput.value = "";
     showError(loginError, "");
     showError(profileError, "");
     showStatus("");
@@ -170,6 +276,7 @@
     fillProfile(profile);
     showError(loginError, "");
     showError(profileError, "");
+    showPasswordError("");
   }
 
   function restoreSession() {
@@ -291,6 +398,110 @@
       });
     });
   }
+
+  function validatePasswordMatch() {
+    if (!newPasswordInput || !confirmPasswordInput) return;
+    var next = newPasswordInput.value;
+    var confirm = confirmPasswordInput.value;
+    if (!confirm) {
+      confirmPasswordInput.classList.remove("is-invalid");
+      return;
+    }
+    if (next !== confirm) {
+      confirmPasswordInput.classList.add("is-invalid");
+      showPasswordError("Las contraseñas no coinciden.");
+      return;
+    }
+    confirmPasswordInput.classList.remove("is-invalid");
+    if (passwordError && passwordError.textContent === "Las contraseñas no coinciden.") {
+      showPasswordError("");
+    }
+  }
+
+  if (newPasswordInput) {
+    newPasswordInput.addEventListener("input", function () {
+      paintPasswordHint(newPasswordInput.value);
+      validatePasswordMatch();
+    });
+    paintPasswordHint(newPasswordInput.value);
+  }
+  if (confirmPasswordInput) {
+    confirmPasswordInput.addEventListener("input", validatePasswordMatch);
+  }
+
+  if (passwordSaveButton) {
+    passwordSaveButton.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      showError(profileError, "");
+      showPasswordError("");
+      showPasswordSuccess("");
+      showStatus("");
+      var currentPassword = currentPasswordInput ? currentPasswordInput.value : "";
+      var newPassword = newPasswordInput ? newPasswordInput.value : "";
+      var confirmPassword = confirmPasswordInput ? confirmPasswordInput.value : "";
+      if (!currentPassword) {
+        showPasswordError("Escribe tu contraseña actual.");
+        if (currentPasswordInput) currentPasswordInput.focus();
+        return;
+      }
+      if (!newPassword) {
+        showPasswordError("Escribe la nueva contraseña.");
+        if (newPasswordInput) newPasswordInput.focus();
+        return;
+      }
+      if (!confirmPassword) {
+        showPasswordError("Confirma la nueva contraseña.");
+        if (confirmPasswordInput) confirmPasswordInput.focus();
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        if (newPasswordInput) newPasswordInput.classList.add("is-invalid");
+        if (confirmPasswordInput) confirmPasswordInput.classList.add("is-invalid");
+        showPasswordError("Las contraseñas no coinciden.");
+        return;
+      }
+      if (newPasswordInput) newPasswordInput.classList.remove("is-invalid");
+      if (confirmPasswordInput) confirmPasswordInput.classList.remove("is-invalid");
+      var formatError = passwordFormatError(newPassword);
+      if (formatError) {
+        showPasswordError(formatError);
+        if (newPasswordInput) newPasswordInput.focus();
+        return;
+      }
+      if (currentPassword === newPassword) {
+        showPasswordError("La nueva contraseña debe ser diferente a la actual.");
+        if (newPasswordInput) newPasswordInput.focus();
+        return;
+      }
+      showStatus("Actualizando contraseña…");
+      passwordSaveButton.disabled = true;
+      api("/api/member/password", "POST", {
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+        confirmPassword: confirmPassword
+      }).then(function (result) {
+        passwordSaveButton.disabled = false;
+        if (!result.ok) {
+          showStatus("");
+          showPasswordSuccess("");
+          showPasswordError(result.data.error || "No se pudo cambiar la contraseña.");
+          return;
+        }
+        clearPasswordFields();
+        showPasswordError("");
+        showStatus("La contraseña se cambió correctamente.");
+        showPasswordSuccess("La contraseña se cambió correctamente. Ya puedes salir y volver a entrar con tu documento y la nueva contraseña.");
+      }).catch(function () {
+        passwordSaveButton.disabled = false;
+        showStatus("");
+        showPasswordSuccess("");
+        showPasswordError("No se pudo cambiar la contraseña.");
+      });
+    });
+  }
+
+  bindPasswordToggles(document);
 
   function readFileAsDataUrl(file) {
     return new Promise(function (resolve, reject) {
