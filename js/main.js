@@ -4,19 +4,23 @@
   var KEY = "guerreras-pedido";
   var EXTRA = "guerreras-pedido-extra";
 
+  function tr(text) {
+    return window.GFC && window.GFC.t ? window.GFC.t(text) : text;
+  }
+
   function closeMenu() {
     if (!header || !toggle) return;
     header.classList.remove("is-open");
     toggle.setAttribute("aria-expanded", "false");
     var label = toggle.querySelector(".sr-only");
-    if (label) label.textContent = "Abrir menú";
+    if (label) label.textContent = tr("Abrir menú");
   }
 
   if (toggle && header) {
     toggle.addEventListener("click", function () {
       var open = header.classList.toggle("is-open");
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
-      toggle.querySelector(".sr-only").textContent = open ? "Cerrar menú" : "Abrir menú";
+      toggle.querySelector(".sr-only").textContent = open ? tr("Cerrar menú") : tr("Abrir menú");
     });
 
     header.addEventListener("click", function (event) {
@@ -44,6 +48,7 @@
   }
 
   function money(value) {
+    if (window.GFC && window.GFC.money) return window.GFC.money(value);
     return "$" + Number(value).toLocaleString("es-CO");
   }
 
@@ -61,7 +66,7 @@
   };
 
   function sedeLabelHtml(value, empty) {
-    if (!value) return empty;
+    if (!value) return escapeHtml(tr(empty || "Todavía no elijo"));
     var address = SEDE_ADDRESS[value];
     var html = escapeHtml(value);
     if (address) html += '<span class="sede-address">' + escapeHtml(address) + "</span>";
@@ -74,7 +79,7 @@
       link.hidden = count === 0;
       var badge = link.querySelector("[data-nav-count]");
       if (badge) badge.textContent = count;
-      link.setAttribute("aria-label", "Ver tu pedido, " + count + (count === 1 ? " artículo" : " artículos"));
+      link.setAttribute("aria-label", tr("Ver tu pedido") + ", " + count + (count === 1 ? " " + tr("artículo") : " " + tr("artículos")));
     });
     document.querySelectorAll("[data-product-count]").forEach(function (node) {
       var id = node.getAttribute("data-product-count");
@@ -83,8 +88,9 @@
       node.textContent = qty;
       var button = node.closest("[data-product-cart]");
       if (button) {
-        var name = button.closest("[data-name]").getAttribute("data-name");
-        button.setAttribute("aria-label", "Ver " + name + " en tu pedido, " + qty + (qty === 1 ? " unidad" : " unidades"));
+        var card = button.closest("[data-name]");
+        var name = card ? (card.getAttribute("data-gfc-name") || card.getAttribute("data-name")) : "";
+        button.setAttribute("aria-label", tr("Ver") + " " + tr(name) + " " + tr("en tu pedido") + ", " + qty + (qty === 1 ? " " + tr("unidad") : " " + tr("unidades")));
       }
     });
   }
@@ -96,7 +102,9 @@
     ["l", "L"],
     ["xl", "XL"]
   ];
-  var KIT = "El uniforme incluye camiseta, pantaloneta y medias. El número de la camiseta se acuerda con el entrenador.";
+  function kitCopy() {
+    return tr("El uniforme incluye camiseta, pantaloneta y medias. El número de la camiseta se acuerda con el entrenador.");
+  }
   var showProblems = false;
   var refreshSend = function () {};
   var paintInscripcion = function () {};
@@ -139,7 +147,7 @@
   function addInscripcion() {
     var items = load();
     if (items.some(function (item) { return item.id === "inscripcion"; })) return;
-    items.push({ id: "inscripcion", name: "Inscripción", price: productPrice("inscripcion", 70000), qty: 1, size: "" });
+    items.push({ id: "inscripcion", name: "Inscripción", price: productPrice("inscripcion", 70000), qty: 1, size: "" }); // name kept in Spanish for WhatsApp staff messages
     save(items);
   }
 
@@ -156,13 +164,12 @@
       if (label) label.textContent = money(amount);
     });
     var note = document.querySelector(".note");
-    if (note && note.textContent.indexOf("guía de inscripción") !== -1) {
-      note.textContent = "Estos valores salen de la guía de inscripción: " +
-        money(prices.inscripcion) + ", " +
-        money(prices.mensualidad) + ", " +
-        money(prices.entrenamiento) + " y " +
-        money(prices.competencia) +
-        ". Confírmalos con el equipo, porque pueden cambiar.";
+    if (note && (note.getAttribute("data-gfc-price-note") === "1" || /guía de inscripción|registration guide/.test(note.textContent))) {
+      note.setAttribute("data-gfc-price-note", "1");
+      var amounts = money(prices.inscripcion) + ", " + money(prices.mensualidad) + ", " + money(prices.entrenamiento) + " y " + money(prices.competencia);
+      note.textContent = window.GFC && window.GFC.getLang && window.GFC.getLang() === "en"
+        ? ("These amounts come from the registration guide: " + amounts.replace(" y ", " and ") + ". Confirm them with the team, because they can change.")
+        : ("Estos valores salen de la guía de inscripción: " + amounts + ". Confírmalos con el equipo, porque pueden cambiar.");
     }
     var metaBits = [
       ["meta[name=\"description\"]", "Inscripción " + money(prices.inscripcion) + " y mensualidad " + money(prices.mensualidad) + " al fútbol femenino en Cali. Uniformes de Guerreras FC y pedido por WhatsApp al 314 677 7099."],
@@ -196,7 +203,7 @@
     if (!list || !total || !send) return;
 
     if (!items.length) {
-      list.innerHTML = "<p>Todavía no hay artículos. Agrega la inscripción, la mensualidad o un uniforme.</p>";
+      list.innerHTML = "<p>" + escapeHtml(tr("Todavía no hay artículos. Agrega la inscripción, la mensualidad o un uniforme.")) + "</p>";
       total.textContent = money(0);
       paintInscripcion();
       refreshSend();
@@ -204,27 +211,28 @@
     }
 
     list.innerHTML = items.map(function (item) {
-      var name = escapeHtml(item.name);
+      var shownName = tr(item.name);
+      var name = escapeHtml(shownName);
       var id = escapeHtml(item.id);
       var extra = "";
       if (isUniform(item.id)) {
-        var options = '<option value="">Elige la talla</option>' + SIZES.map(function (size) {
+        var options = '<option value="">' + escapeHtml(tr("Elige la talla")) + "</option>" + SIZES.map(function (size) {
           var selected = item.size === size[0] ? " selected" : "";
           return '<option value="' + size[0] + '"' + selected + ">" + size[1] + "</option>";
         }).join("");
         var sizeInvalid = showProblems && !item.size;
         extra =
-          '<label class="field cart-size">Talla' +
+          '<label class="field cart-size">' + escapeHtml(tr("Talla")) +
             '<select data-size="' + id + '"' + (sizeInvalid ? ' class="is-invalid" aria-invalid="true"' : "") + ">" + options + "</select>" +
-            (sizeInvalid ? '<span class="field-error is-on">Elige una talla.</span>' : "") +
+            (sizeInvalid ? '<span class="field-error is-on">' + escapeHtml(tr("Elige una talla.")) + "</span>" : "") +
           "</label>" +
-          '<p class="cart-kit">' + KIT + "</p>";
+          '<p class="cart-kit">' + escapeHtml(kitCopy()) + "</p>";
       }
       var qty = item.id === "inscripcion"
-        ? '<button type="button" data-dec="' + id + '" aria-label="Quitar ' + name + '">−</button>'
-        : '<button type="button" data-dec="' + id + '" aria-label="Quitar uno de ' + name + '">−</button>' +
+        ? '<button type="button" data-dec="' + id + '" aria-label="' + escapeHtml(tr("Quitar") + " " + shownName) + '">−</button>'
+        : '<button type="button" data-dec="' + id + '" aria-label="' + escapeHtml(tr("Quitar uno de") + " " + shownName) + '">−</button>' +
           "<span>" + item.qty + "</span>" +
-          '<button type="button" data-inc="' + id + '" aria-label="Agregar otro de ' + name + '">+</button>';
+          '<button type="button" data-inc="' + id + '" aria-label="' + escapeHtml(tr("Agregar otro de") + " " + shownName) + '">+</button>';
       var units = item.qty > 1 ? '<p class="cart-unit">' + item.qty + " × " + money(item.price) + "</p>" : "";
       return (
         '<article class="cart-item">' +
@@ -235,7 +243,7 @@
         "</article>"
       );
     }).join("");
-    list.innerHTML = '<p class="cart-heading">Artículos</p><div class="cart-items">' + list.innerHTML + "</div>";
+    list.innerHTML = '<p class="cart-heading">' + escapeHtml(tr("Artículos")) + '</p><div class="cart-items">' + list.innerHTML + "</div>";
 
     var sum = items.reduce(function (acc, item) { return acc + item.price * item.qty; }, 0);
     total.textContent = money(sum);
@@ -300,7 +308,7 @@
 
     function paintName() {
       paintClear(pedidoName);
-      var message = showProblems && !pedidoName.value.trim() ? "Completa este campo." : "";
+      var message = showProblems && !pedidoName.value.trim() ? tr("Completa este campo.") : "";
       nameError.textContent = message;
       nameError.classList.toggle("is-on", Boolean(message));
       pedidoName.classList.toggle("is-invalid", Boolean(message));
@@ -417,6 +425,10 @@
     var orderDialog = document.querySelector("[data-order-dialog]");
     var orderSummary = orderDialog.querySelector("[data-order-summary]");
     var orderSent = document.querySelector("[data-order-sent]");
+    if (window.GFC && window.GFC.apply) {
+      window.GFC.apply(orderDialog);
+      window.GFC.apply(orderSent);
+    }
 
     function sizeLabel(value) {
       var match = SIZES.find(function (size) { return size[0] === value; });
@@ -441,17 +453,18 @@
       var lines = order.items.map(function (item) {
         var detail = item.qty + " × " + money(item.price);
         if (isUniform(item.id)) detail += " · Talla " + sizeLabel(item.size);
-        var kit = isUniform(item.id) ? '<p class="cart-kit">' + KIT + "</p>" : "";
-        return '<article class="cart-item"><div class="cart-item-head"><span class="cart-name">' + escapeHtml(item.name) + '</span><strong class="cart-line-total">' + money(item.price * item.qty) + '</strong></div><p class="cart-unit">' + escapeHtml(detail) + "</p>" + kit + "</article>";
+        var kit = isUniform(item.id) ? '<p class="cart-kit">' + escapeHtml(kitCopy()) + "</p>" : "";
+        var detailText = detail.replace("Talla ", tr("Talla") + " ");
+        return '<article class="cart-item"><div class="cart-item-head"><span class="cart-name">' + escapeHtml(tr(item.name)) + '</span><strong class="cart-line-total">' + money(item.price * item.qty) + '</strong></div><p class="cart-unit">' + escapeHtml(detailText) + "</p>" + kit + "</article>";
       }).join("");
       var sum = order.items.reduce(function (acc, item) { return acc + item.price * item.qty; }, 0);
       var sedeText = sedeLabelHtml(order.sede, "Todavía no elijo");
-      var noteBlock = order.nota ? '<div class="order-block"><p class="order-label">Nota</p><p>' + escapeHtml(order.nota) + "</p></div>" : "";
+      var noteBlock = order.nota ? '<div class="order-block"><p class="order-label">' + escapeHtml(tr("Nota")) + '</p><p>' + escapeHtml(order.nota) + "</p></div>" : "";
       orderSummary.innerHTML =
-        '<div class="order-block"><p class="order-label">Nombre completo</p><p>' + escapeHtml(order.name) + "</p></div>" +
-        '<p class="cart-heading">Artículos</p><div class="cart-items">' + lines + "</div>" +
-        '<p class="cart-total">Total de referencia <strong>' + money(sum) + "</strong></p>" +
-        '<div class="order-block"><p class="order-label">Sede de interés o dónde recoger el pedido</p><p>' + sedeText + "</p></div>" +
+        '<div class="order-block"><p class="order-label">' + escapeHtml(tr("Nombre completo")) + '</p><p>' + escapeHtml(order.name) + "</p></div>" +
+        '<p class="cart-heading">' + escapeHtml(tr("Artículos")) + '</p><div class="cart-items">' + lines + "</div>" +
+        '<p class="cart-total">' + escapeHtml(tr("Total de referencia")) + ' <strong>' + money(sum) + "</strong></p>" +
+        '<div class="order-block"><p class="order-label">' + escapeHtml(tr("Sede de interés o dónde recoger el pedido")) + '</p><p>' + sedeText + "</p></div>" +
         noteBlock;
     }
 
@@ -464,7 +477,7 @@
       var text = "Hola Guerreras FC, quiero hacer este pedido.\n\n" +
         "Nombre: " + order.name + "\n\n" + lines.join("\n");
       if (order.items.some(function (item) { return isUniform(item.id); })) {
-        text += "\n\n" + KIT;
+        text += "\n\n" + "El uniforme incluye camiseta, pantaloneta y medias. El número de la camiseta se acuerda con el entrenador.";
       }
       text += "\n\nTotal de referencia: " + money(sum);
       text += "\nSede: " + (order.sede || "Todavía no elijo");
@@ -616,7 +629,9 @@
     var joinSend = joinForm.querySelector('button[type="submit"]');
     var thanks = document.querySelector("[data-join-thanks]");
     var pageSede = document.querySelector("#sede");
-    var AGE_MSG = "La inscripción está abierta a mujeres mayores de 18 años en adelante";
+    function ageLimitMsg() {
+      return tr("La inscripción está abierta a mujeres mayores de 18 años en adelante");
+    }
 
     try {
       var saved = JSON.parse(localStorage.getItem(EXTRA)) || {};
@@ -650,6 +665,9 @@
       });
     }
 
+    if (window.GFC && window.GFC.apply) window.GFC.apply(joinDialog);
+    if (thanks && window.GFC && window.GFC.apply) window.GFC.apply(thanks);
+
     sedeButton.addEventListener("click", function () {
       var open = sedeList.hidden;
       sedeList.hidden = !open;
@@ -671,9 +689,9 @@
     });
 
     function ageMessage(value) {
-      if (!String(value).trim()) return "Completa este campo.";
+      if (!String(value).trim()) return tr("Completa este campo.");
       var age = Number(value);
-      if (!Number.isFinite(age) || age < 18) return AGE_MSG;
+      if (!Number.isFinite(age) || age < 18) return ageLimitMsg();
       return "";
     }
 
@@ -738,11 +756,11 @@
     joinForm.addEventListener("submit", function (event) {
       event.preventDefault();
       var fields = [
-        [joinSede, joinSede.value ? "" : "Completa este campo."],
-        [joinName, joinName.value.trim() ? "" : "Completa este campo."],
-        [joinPhone, joinPhone.value.trim() ? "" : "Completa este campo."],
+        [joinSede, joinSede.value ? "" : tr("Completa este campo.")],
+        [joinName, joinName.value.trim() ? "" : tr("Completa este campo.")],
+        [joinPhone, joinPhone.value.trim() ? "" : tr("Completa este campo.")],
         [joinAge, ageMessage(joinAge.value)],
-        [joinNotes, joinNotes.value.trim() ? "" : "Completa este campo."]
+        [joinNotes, joinNotes.value.trim() ? "" : tr("Completa este campo.")]
       ];
       var firstInvalid = null;
       fields.forEach(function (pair) {
@@ -803,4 +821,27 @@
       });
     });
   }
+
+  window.addEventListener("gfc:langchange", function () {
+    renderBadge(load());
+    renderCart(load());
+    var join = document.querySelector("[data-join-dialog]");
+    var thanksDialog = document.querySelector("[data-join-thanks]");
+    var order = document.querySelector("[data-order-dialog]");
+    var orderDone = document.querySelector("[data-order-sent]");
+    if (join && window.GFC && window.GFC.apply) window.GFC.apply(join);
+    if (thanksDialog && window.GFC && window.GFC.apply) window.GFC.apply(thanksDialog);
+    if (order && window.GFC && window.GFC.apply) window.GFC.apply(order);
+    if (orderDone && window.GFC && window.GFC.apply) window.GFC.apply(orderDone);
+    var orderSedeLabel = document.querySelector("[data-order-sede-label]");
+    var sede = document.querySelector("#sede");
+    if (orderSedeLabel && sede) {
+      orderSedeLabel.innerHTML = sedeLabelHtml(sede.value, "Todavía no elijo");
+    }
+    var joinSede = document.querySelector("[data-join-sede]");
+    var joinSedeLabel = document.querySelector("[data-sede-label]");
+    if (joinSede && joinSedeLabel) {
+      joinSedeLabel.innerHTML = sedeLabelHtml(joinSede.value, "Elige una sede");
+    }
+  });
 })();

@@ -8,6 +8,7 @@
   var posEl = dialog.querySelector("[data-card-pos]");
   var statEls = dialog.querySelectorAll("[data-stat]");
   var stats = ["pac", "sho", "pas", "dri", "def", "phy"];
+  function tr(text){ return window.GFC && window.GFC.t ? window.GFC.t(text) : text; }
   var roles = { POR: "Portera", DEF: "Defensa", CEN: "Centrocampista", DEL: "Delantera" };
   var order = ["POR", "DEF", "CEN", "DEL"];
 
@@ -70,10 +71,10 @@
       grid.innerHTML = list.map(function (player) {
         var name = escapeHtml(player.name);
         var number = escapeHtml(player.number);
-        var role = escapeHtml(roles[player.position] || "");
+        var role = escapeHtml(tr(roles[player.position] || ""));
         var width = Number(player.cardWidth) || 240;
         var height = Number(player.cardHeight) || 560;
-        return '<article class="player"><button type="button" class="player-open" data-player data-name="' + name + '" data-num="' + number + '" data-pos="' + escapeHtml(player.position) + '" data-photo="' + escapeHtml(player.portrait) + '" aria-label="Ver ficha de ' + name + '"><img src="' + escapeHtml(player.card) + '" width="' + width + '" height="' + height + '" alt="" loading="lazy" decoding="async"><p class="player-num">' + number + '</p><p class="player-role">' + role + '</p></button></article>';
+        return '<article class="player"><button type="button" class="player-open" data-player data-name="' + name + '" data-num="' + number + '" data-pos="' + escapeHtml(player.position) + '" data-photo="' + escapeHtml(player.portrait) + '" aria-label="' + escapeHtml(tr("Ver ficha de") + " " + player.name) + '"><img src="' + escapeHtml(player.card) + '" width="' + width + '" height="' + height + '" alt="" loading="lazy" decoding="async"><p class="player-num">' + number + '</p><p class="player-role">' + role + '</p></button></article>';
       }).join("");
       grid.querySelectorAll("[data-player]").forEach(bind);
     });
@@ -87,10 +88,13 @@
     if (event.target === dialog) dialog.close();
   });
 
+  var cachedPlayers = [];
+  window.addEventListener("gfc:langchange", function () { if (cachedPlayers.length) render(cachedPlayers); });
+
   fetch("data/players.json", { cache: "no-store" })
     .then(function (response) { return response.ok ? response.json() : null; })
     .then(function (players) {
-      if (Array.isArray(players)) render(players);
+      if (Array.isArray(players)) { cachedPlayers = players; render(players); }
     })
     .catch(function () {});
 })();

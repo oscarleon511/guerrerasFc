@@ -1,5 +1,6 @@
 (function () {
   var list = document.getElementById("cup-list");
+  function tr(text){ return window.GFC && window.GFC.t ? window.GFC.t(text) : text; }
   var stages = [
     ["group", "Fase de grupos"],
     ["r16", "Octavos de final"],
@@ -39,7 +40,8 @@
     var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
     if (!match) return "";
     var date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-    return date.toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    var locale = window.GFC && window.GFC.locale ? window.GFC.locale() : "es-CO";
+    return date.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   }
 
   function teamById(teams, id) {
@@ -53,10 +55,10 @@
   }
 
   function side(team, label, away, champion) {
-    var name = team ? team.name : (label || "Por definir");
+    var name = team ? team.name : (label || tr("Por definir"));
     var mark = logo(team);
     var image = mark ? "<img src=\"" + escapeHtml(mark) + "\" alt=\"\">" : "";
-    var badge = champion ? "<span class=\"cup-champion-badge\">Campeón</span>" : "";
+    var badge = champion ? "<span class=\"cup-champion-badge\">" + escapeHtml(tr("Campeón")) + "</span>" : "";
     return "<div class=\"cup-side" + (away ? " is-away" : "") + (champion ? " is-champion" : "") + "\">" + image + "<span>" + escapeHtml(name) + badge + "</span></div>";
   }
 
@@ -100,8 +102,8 @@
   }
 
   function scoreLabel(match) {
-    if (match.postponed === true) return "Aplazado";
-    if (match.withdrawal === "1" || match.withdrawal === "2") return "Retiro";
+    if (match.postponed === true) return tr("Aplazado");
+    if (match.withdrawal === "1" || match.withdrawal === "2") return tr("Retiro");
     var home = scoreNumber(match.score1);
     var away = scoreNumber(match.score2);
     if (home === null || away === null) return "vs";
@@ -119,8 +121,8 @@
     }
     if (match.withdrawal === "1" || match.withdrawal === "2") {
       var team = teamById(teams, match.withdrawal === "1" ? match.team1Id : match.team2Id);
-      var name = team ? team.name : ((match.withdrawal === "1" ? match.label1 : match.label2) || "Un equipo");
-      return "<p class=\"cup-status\">Se retira " + escapeHtml(name) + " y pierde el partido.</p>";
+      var name = team ? team.name : ((match.withdrawal === "1" ? match.label1 : match.label2) || tr("Un equipo"));
+      return "<p class=\"cup-status\">" + escapeHtml(tr("Se retira")) + " " + escapeHtml(name) + " " + escapeHtml(tr("y pierde el partido.")) + "</p>";
     }
     return "";
   }
@@ -142,7 +144,7 @@
     if (!team) return "";
     var mark = logo(team);
     var image = mark ? "<img src=\"" + escapeHtml(mark) + "\" alt=\"\">" : "";
-    return "<section class=\"cup-champion\"><p>Campeón del torneo</p><div>" + image + "<strong>" + escapeHtml(team.name) + "</strong></div></section>";
+    return "<section class=\"cup-champion\"><p>" + escapeHtml(tr("Campeón del torneo")) + "</p><div>" + image + "<strong>" + escapeHtml(team.name) + "</strong></div></section>";
   }
 
   function teamCard(team) {
@@ -229,11 +231,11 @@
     var body = rows.map(function (row, index) {
       return "<tr><td>" + (index + 1) + "</td><td>" + standingTeam(row.team) + "</td><td>" + row.played + "</td><td>" + row.won + "</td><td>" + row.drawn + "</td><td>" + row.lost + "</td><td>" + row.goalsFor + "</td><td>" + row.goalsAgainst + "</td><td>" + goalDiff(row) + "</td><td class=\"is-points\">" + row.points + "</td></tr>";
     }).join("");
-    return "<div class=\"cup-table-wrap\"><table class=\"cup-table\"><thead><tr><th>Pos</th><th>Equipo</th><th title=\"Partidos jugados\">PJ</th><th title=\"Ganados\">PG</th><th title=\"Empatados\">PE</th><th title=\"Perdidos\">PP</th><th title=\"Goles a favor\">GF</th><th title=\"Goles en contra\">GC</th><th title=\"Diferencia de goles\">DG</th><th title=\"Puntos\">Pts</th></tr></thead><tbody>" + body + "</tbody></table></div>";
+    return "<div class=\"cup-table-wrap\"><table class=\"cup-table\"><thead><tr><th>" + escapeHtml(tr("Pos")) + "</th><th>" + escapeHtml(tr("Equipo")) + "</th><th title=\"" + escapeHtml(tr("Partidos jugados")) + "\">PJ</th><th title=\"" + escapeHtml(tr("Ganados")) + "\">PG</th><th title=\"" + escapeHtml(tr("Empatados")) + "\">PE</th><th title=\"" + escapeHtml(tr("Perdidos")) + "\">PP</th><th title=\"" + escapeHtml(tr("Goles a favor")) + "\">GF</th><th title=\"" + escapeHtml(tr("Goles en contra")) + "\">GC</th><th title=\"" + escapeHtml(tr("Diferencia de goles")) + "\">DG</th><th title=\"" + escapeHtml(tr("Puntos")) + "\">Pts</th></tr></thead><tbody>" + body + "</tbody></table></div>";
   }
 
   function standingsLegend() {
-    return "<p class=\"cup-legend\">PJ partidos, PG ganados, PE empatados, PP perdidos, GF goles a favor, GC goles en contra, DG diferencia, Pts puntos. Una victoria suma 3 y un empate suma 1. Si un equipo se retira, pierde el partido y no suma goles. Un partido aplazado no entra en la tabla.</p>";
+    return "<p class=\"cup-legend\">" + escapeHtml(tr("PJ partidos, PG ganados, PE empatados, PP perdidos, GF goles a favor, GC goles en contra, DG diferencia, Pts puntos. Una victoria suma 3 y un empate suma 1. Si un equipo se retira, pierde el partido y no suma goles. Un partido aplazado no entra en la tabla.")) + "</p>";
   }
 
   function groups(matches, teams) {
@@ -245,7 +247,7 @@
     if (!letters.length) return "";
     return "<h3>Grupos</h3>" + standingsLegend() + letters.map(function (letter) {
       var rows = matches.filter(function (match) { return match.stage === "group" && match.group === letter; });
-      return "<section class=\"cup-group\"><h3>Grupo " + escapeHtml(letter) + "</h3>" + standingsTable(standingRows(rows, teams, letter)) + "<div class=\"cup-matches\">" + rows.map(function (match) { return matchHtml(match, teams); }).join("") + "</div></section>";
+      return "<section class=\"cup-group\"><h3>" + escapeHtml(tr("Grupo")) + " " + escapeHtml(letter) + "</h3>" + standingsTable(standingRows(rows, teams, letter)) + "<div class=\"cup-matches\">" + rows.map(function (match) { return matchHtml(match, teams); }).join("") + "</div></section>";
     }).join("");
   }
 
@@ -259,13 +261,13 @@
     var html = stages.filter(function (stage) { return stage[0] !== "group"; }).map(function (stage) {
       var rows = matches.filter(function (match) { return match.stage === stage[0]; });
       if (!rows.length) return "";
-      return "<h3>" + stage[1] + "</h3><div class=\"cup-matches\">" + rows.map(function (match) { return matchHtml(match, teams); }).join("") + "</div>";
+      return "<h3>" + escapeHtml(tr(stage[1])) + "</h3><div class=\"cup-matches\">" + rows.map(function (match) { return matchHtml(match, teams); }).join("") + "</div>";
     }).join("");
     var groupRows = matches.some(function (match) { return match.stage === "group"; });
     if (!groupRows) {
       var plain = matches.filter(function (match) { return match.stage === "match"; });
       if (plain.length && html.indexOf("Partidos") === -1) {
-        html = "<h3>Partidos</h3><div class=\"cup-matches\">" + plain.map(function (match) { return matchHtml(match, teams); }).join("") + "</div>" + html;
+        html = "<h3>" + escapeHtml(tr("Partidos")) + "</h3><div class=\"cup-matches\">" + plain.map(function (match) { return matchHtml(match, teams); }).join("") + "</div>" + html;
       }
     }
     return html;
@@ -283,31 +285,35 @@
       (cup.address ? "<p class=\"cup-address\">" + escapeHtml(cup.address) + "</p>" : "") +
       (cup.info ? "<div class=\"cup-info\">" + rich(cup.info) + "</div>" : "") +
       championBanner(ownMatches, teams) +
-      (ownTeams.length ? "<h3>Equipos</h3><div class=\"cup-teams\">" + ownTeams.map(teamCard).join("") + "</div>" : "") +
+      (ownTeams.length ? "<h3>" + escapeHtml(tr("Equipos")) + "</h3><div class=\"cup-teams\">" + ownTeams.map(teamCard).join("") + "</div>" : "") +
       plainStandings(ownMatches, ownTeams) +
       groups(ownMatches, teams) +
       knockout(ownMatches, teams) +
       "</article>";
   }
 
+  var cachedCupData = null;
+  function paintCups(data) {
+    cachedCupData = data;
+    var cups = data && Array.isArray(data.tournaments) ? data.tournaments : [];
+    var teams = data && Array.isArray(data.teams) ? data.teams : [];
+    var matches = data && Array.isArray(data.matches) ? data.matches : [];
+    var free = teams.filter(function (team) { return !team.tournamentId; });
+    if (!cups.length && !free.length) {
+      list.innerHTML = "<p>" + escapeHtml(tr("Todavía no hay torneos publicados.")) + "</p>";
+      return;
+    }
+    var html = cups.map(function (cup) { return tournamentCard(cup, teams, matches); }).join("");
+    if (free.length) {
+      html += "<article class=\"cup-card\"><h2>" + escapeHtml(tr("Equipos")) + "</h2><p class=\"cup-meta\">" + escapeHtml(tr("Estos equipos no están en un torneo.")) + "</p><div class=\"cup-teams\">" + free.map(teamCard).join("") + "</div></article>";
+    }
+    list.innerHTML = html;
+  }
+  window.addEventListener("gfc:langchange", function () { if (cachedCupData) paintCups(cachedCupData); });
   fetch("/api/tournaments", { cache: "no-store" })
     .then(function (response) { return response.ok ? response.json() : null; })
-    .then(function (data) {
-      var cups = data && Array.isArray(data.tournaments) ? data.tournaments : [];
-      var teams = data && Array.isArray(data.teams) ? data.teams : [];
-      var matches = data && Array.isArray(data.matches) ? data.matches : [];
-      var free = teams.filter(function (team) { return !team.tournamentId; });
-      if (!cups.length && !free.length) {
-        list.innerHTML = "<p>Todavía no hay torneos publicados.</p>";
-        return;
-      }
-      var html = cups.map(function (cup) { return tournamentCard(cup, teams, matches); }).join("");
-      if (free.length) {
-        html += "<article class=\"cup-card\"><h2>Equipos</h2><p class=\"cup-meta\">Estos equipos no están en un torneo.</p><div class=\"cup-teams\">" + free.map(teamCard).join("") + "</div></article>";
-      }
-      list.innerHTML = html;
-    })
+    .then(function (data) { paintCups(data || {}); })
     .catch(function () {
-      list.innerHTML = "<p>No se pudieron cargar los torneos.</p>";
+      list.innerHTML = "<p>" + escapeHtml(tr("No se pudieron cargar los torneos.")) + "</p>";
     });
 })();

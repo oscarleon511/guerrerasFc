@@ -2,3 +2,5 @@ User-agent: *
 Allow: /
 Disallow: /GFCCaliAdmin
 Disallow: /api/
+
+Sitemap: /sitemap.xml

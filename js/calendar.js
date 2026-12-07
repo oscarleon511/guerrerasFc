@@ -16,8 +16,25 @@
   };
   var sessions = fallbackSessions;
 
-  var months = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-  var weekdays = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+  var monthsEs = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  var weekdaysEs = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+  var monthsEn = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  var weekdaysEn = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  function months() {
+    return window.GFC && window.GFC.getLang && window.GFC.getLang() === "en" ? monthsEn : monthsEs;
+  }
+  function weekdays() {
+    return window.GFC && window.GFC.getLang && window.GFC.getLang() === "en" ? weekdaysEn : weekdaysEs;
+  }
+  function tr(text) {
+    return window.GFC && window.GFC.t ? window.GFC.t(text) : text;
+  }
+  function isEn() {
+    return window.GFC && window.GFC.getLang && window.GFC.getLang() === "en";
+  }
+  function ofWord() {
+    return isEn() ? " " : " de ";
+  }
   var view = "week";
   var cursor = dateOnly(new Date());
   var clubEvents = [];
@@ -94,7 +111,7 @@
         name: name,
         place: String(item.place || "").trim(),
         short: name.length > 28 ? name.slice(0, 27).trim() + "…" : name,
-        href: "eventos.html?evento=" + encodeURIComponent(item.id)
+        href: "/eventos?evento=" + encodeURIComponent(item.id)
       });
     });
     return list;
@@ -103,20 +120,30 @@
   function activityLabel(events) {
     var clubs = events.filter(function (item) { return item.kind === "event"; }).length;
     var trainings = events.length - clubs;
-    if (clubs && trainings) return " actividades";
-    if (clubs) return clubs === 1 ? " evento" : " eventos";
-    return trainings === 1 ? " entrenamiento" : " entrenamientos";
+    if (clubs && trainings) return " " + tr("actividades");
+    if (clubs) return clubs === 1 ? " " + tr("evento") : " " + tr("eventos");
+    return trainings === 1 ? " " + tr("entrenamiento") : " " + tr("entrenamientos");
   }
 
   function weekTitle(start) {
     var end = addDays(start, 6);
+    var monthNames = months();
+    if (isEn()) {
+      if (start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()) {
+        return monthNames[start.getMonth()] + " " + start.getDate() + " – " + end.getDate() + ", " + start.getFullYear();
+      }
+      if (start.getFullYear() === end.getFullYear()) {
+        return monthNames[start.getMonth()] + " " + start.getDate() + " – " + monthNames[end.getMonth()] + " " + end.getDate() + ", " + start.getFullYear();
+      }
+      return monthNames[start.getMonth()] + " " + start.getDate() + ", " + start.getFullYear() + " – " + monthNames[end.getMonth()] + " " + end.getDate() + ", " + end.getFullYear();
+    }
     if (start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()) {
-      return start.getDate() + " – " + end.getDate() + " de " + months[start.getMonth()] + " de " + start.getFullYear();
+      return start.getDate() + " – " + end.getDate() + " de " + monthNames[start.getMonth()] + " de " + start.getFullYear();
     }
     if (start.getFullYear() === end.getFullYear()) {
-      return start.getDate() + " de " + months[start.getMonth()] + " – " + end.getDate() + " de " + months[end.getMonth()] + " de " + start.getFullYear();
+      return start.getDate() + " de " + monthNames[start.getMonth()] + " – " + end.getDate() + " de " + monthNames[end.getMonth()] + " de " + start.getFullYear();
     }
-    return start.getDate() + " de " + months[start.getMonth()] + " de " + start.getFullYear() + " – " + end.getDate() + " de " + months[end.getMonth()] + " de " + end.getFullYear();
+    return start.getDate() + " de " + monthNames[start.getMonth()] + " de " + start.getFullYear() + " – " + end.getDate() + " de " + monthNames[end.getMonth()] + " de " + end.getFullYear();
   }
 
   function cell(date, outside) {
@@ -132,7 +159,9 @@
 
     var dow = document.createElement("span");
     dow.className = "cal-dow";
-    dow.textContent = cap(weekdays[date.getDay()]).slice(0, 3);
+    var dayNames = weekdays();
+    var monthNames = months();
+    dow.textContent = cap(dayNames[date.getDay()]).slice(0, 3);
     var num = document.createElement("span");
     num.className = "cal-num";
     num.textContent = String(date.getDate());
@@ -165,7 +194,7 @@
       });
 
       node.append(count, marks, preview);
-      var label = cap(weekdays[date.getDay()]) + " " + date.getDate() + " de " + months[date.getMonth()] + ", " +
+      var label = cap(dayNames[date.getDay()]) + " " + date.getDate() + ofWord() + monthNames[date.getMonth()] + ", " +
         events.length + activityLabel(events);
       node.setAttribute("aria-label", label);
       node.addEventListener("click", function () { openDay(date, events); });
@@ -178,8 +207,8 @@
     var today = dateOnly(new Date());
     root.classList.toggle("is-week", view === "week");
     root.classList.toggle("is-month", view === "month");
-    prev.setAttribute("aria-label", view === "week" ? "Semana anterior" : "Mes anterior");
-    next.setAttribute("aria-label", view === "week" ? "Semana siguiente" : "Mes siguiente");
+    prev.setAttribute("aria-label", view === "week" ? tr("Semana anterior") : tr("Mes anterior"));
+    next.setAttribute("aria-label", view === "week" ? tr("Semana siguiente") : tr("Mes siguiente"));
     grid.replaceChildren();
 
     if (view === "week") {
@@ -189,7 +218,9 @@
       return;
     }
 
-    title.textContent = cap(months[cursor.getMonth()]) + " de " + cursor.getFullYear();
+    title.textContent = isEn()
+      ? (months()[cursor.getMonth()] + " " + cursor.getFullYear())
+      : (cap(months()[cursor.getMonth()]) + " de " + cursor.getFullYear());
     var first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
     var day = startOfWeek(first);
     var guard = 0;
@@ -202,7 +233,7 @@
   }
 
   function openDay(date, events) {
-    dialogTitle.textContent = cap(weekdays[date.getDay()]) + " " + date.getDate() + " de " + months[date.getMonth()];
+    dialogTitle.textContent = cap(weekdays()[date.getDay()]) + " " + date.getDate() + ofWord() + months()[date.getMonth()];
     eventsBox.replaceChildren();
     events.forEach(function (event) {
       var time = document.createElement("p");
@@ -218,7 +249,7 @@
         link.href = event.href;
         var more = document.createElement("span");
         more.className = "cal-more";
-        more.textContent = "Ver evento";
+        more.textContent = tr("Ver evento");
         link.append(time, name, place, more);
         eventsBox.append(link);
         return;
@@ -227,14 +258,14 @@
       item.className = "cal-event";
       var sede = document.createElement("a");
       sede.href = event.href;
-      sede.textContent = "Ver sede";
+      sede.textContent = tr("Ver sede");
       sede.addEventListener("click", function () { dialog.close(); });
       item.append(time, name, place, sede);
       eventsBox.append(item);
     });
     if (events.length > 1) {
       eventsBox.tabIndex = 0;
-      eventsBox.setAttribute("aria-label", "Entrenamientos de este día. Desplázate para verlos todos.");
+      eventsBox.setAttribute("aria-label", tr("Entrenamientos de este día. Desplázate para verlos todos."));
     } else {
       eventsBox.removeAttribute("tabindex");
       eventsBox.removeAttribute("aria-label");
@@ -275,6 +306,10 @@
   });
 
   render();
+  window.addEventListener("gfc:langchange", function () {
+    if (window.GFC && window.GFC.apply) window.GFC.apply(root);
+    render();
+  });
 
   function applyLocations(list) {
     var next = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };

@@ -345,7 +345,7 @@ function sendHtml(res, status, html, extra) {
 }
 
 function unavailablePage() {
-  return "<!DOCTYPE html><html lang=\"es-CO\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Sección no disponible | Guerreras FC</title><link rel=\"stylesheet\" href=\"css/styles.css\"></head><body><main class=\"section\"><div class=\"wrap\"><p class=\"index\">Guerreras FC</p><h1>Esta sección no está disponible</h1><p>El club ocultó esta parte del sitio.</p><p><a class=\"btn\" href=\"index.html\">Volver al inicio</a></p></div></main></body></html>";
+  return "<!DOCTYPE html><html lang=\"es-CO\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Sección no disponible | Guerreras FC</title><link rel=\"stylesheet\" href=\"/css/styles.css\"></head><body><main class=\"section\"><div class=\"wrap\"><p class=\"index\">Guerreras FC</p><h1>Esta sección no está disponible</h1><p>El club ocultó esta parte del sitio.</p><p><a class=\"btn\" href=\"/\">Volver al inicio</a></p></div></main></body></html>";
 }
 
 function maintenanceHeroSrc() {
@@ -3169,18 +3169,48 @@ function serveStatic(req, res, pathname) {
   res.end(body);
 }
 
+function cleanPagePath(pathname) {
+  const lower = String(pathname || "").toLowerCase();
+  if (lower === "/gfccaliadmin.html" || lower === "/gfccaliadmin") return "/GFCCaliAdmin";
+  if (pathname === "/index.html") return "/";
+  if (pathname.endsWith(".html")) {
+    const clean = pathname.slice(0, -5);
+    if (FILES[clean]) return clean;
+  }
+  return "";
+}
+
 async function handle(req, res) {
   let pathname = "/";
+  let search = "";
   try {
-    pathname = decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname);
+    const url = new URL(req.url, "http://127.0.0.1");
+    pathname = decodeURIComponent(url.pathname);
+    search = url.search || "";
   } catch (error) {
     return sendJson(res, 400, { error: "Solicitud rechazada." });
   }
   if (pathname.length > 1 && pathname.endsWith("/")) pathname = pathname.slice(0, -1);
   if (pathname.toLowerCase() === "/gfccaliadmin") pathname = "/GFCCaliAdmin";
-  if (pathname.toLowerCase() === "/gfccaliadmin.html") pathname = "/GFCCaliAdmin.html";
+  const redirectTo = cleanPagePath(pathname);
+  if (redirectTo) {
+    res.writeHead(301, baseHeaders({ Location: redirectTo + search }));
+    return res.end();
+  }
   if (pathname === "/data/site-settings.json" && req.method === "GET") return sendJson(res, 200, readSettings());
   if (pathname === "/data/players.json" && req.method === "GET") return sendJson(res, 200, publicPlayers());
+  if (pathname === "/sitemap.xml" && (req.method === "GET" || req.method === "HEAD")) {
+    const file = path.join(ROOT, "sitemap.xml");
+    if (fs.existsSync(file)) {
+      const body = fs.readFileSync(file);
+      res.writeHead(200, baseHeaders({
+        "Content-Type": "application/xml; charset=utf-8",
+        "Content-Length": body.length,
+        "Cache-Control": "public, max-age=3600"
+      }));
+      return res.end(body);
+    }
+  }
   if (pathname.startsWith("/api/")) return handleApi(req, res, pathname);
   if (req.method !== "GET" && req.method !== "HEAD") return sendJson(res, 405, { error: "Método no permitido." });
   serveStatic(req, res, pathname);

@@ -1,21 +1,28 @@
 (function () {
-  var FILES = {
-    sedes: "sedes.html",
-    plantilla: "plantilla.html",
-    nosotras: "nosotras.html",
-    patrocinadores: "patrocinadores.html",
-    beneficios: "beneficios.html",
-    eventos: "eventos.html",
-    torneos: "torneos.html",
-    members: "members.html",
-    tienda: "tienda.html"
+  function tr(text){ return window.GFC && window.GFC.t ? window.GFC.t(text) : text; }
+  var ROUTES = {
+    sedes: "/sedes",
+    plantilla: "/plantilla",
+    nosotras: "/nosotras",
+    patrocinadores: "/patrocinadores",
+    beneficios: "/beneficios",
+    eventos: "/eventos",
+    torneos: "/torneos",
+    members: "/members",
+    tienda: "/tienda"
   };
 
-  function currentFile() {
-    var file = location.pathname.split("/").pop();
-    if (!file) return "index.html";
-    if (file.indexOf(".") === -1) return file + ".html";
-    return file;
+  function normalizePath(href) {
+    var path = String(href || "").split("#")[0].split("?")[0].trim();
+    if (!path || path === "/" || path === "/index.html" || path === "index.html") return "/";
+    if (path.charAt(0) !== "/") path = "/" + path.replace(/^\.\//, "");
+    if (path.toLowerCase().slice(-5) === ".html") path = path.slice(0, -5);
+    if (path.toLowerCase() === "/gfccaliadmin") return "/GFCCaliAdmin";
+    return path;
+  }
+
+  function currentPath() {
+    return normalizePath(location.pathname);
   }
 
   function hideLink(anchor) {
@@ -39,7 +46,7 @@
     banner.className = "maintenance-preview-banner";
     banner.setAttribute("data-maintenance-preview", "");
     banner.setAttribute("role", "status");
-    banner.innerHTML = "<strong>Sitio en mantenimiento</strong><span>Vista de administración</span>";
+    banner.innerHTML = "<strong>" + tr("Sitio en mantenimiento") + "</strong><span>" + tr("Vista de administración") + "</span>";
     document.body.insertBefore(banner, document.body.firstChild);
   }
 
@@ -48,22 +55,21 @@
     var pages = settings && settings.pages;
     if (!pages) return;
     var hidden = {};
-    Object.keys(FILES).forEach(function (key) {
-      if (pages[key] && pages[key].visible === false) hidden[FILES[key]] = true;
+    Object.keys(ROUTES).forEach(function (key) {
+      if (pages[key] && pages[key].visible === false) hidden[ROUTES[key]] = true;
     });
     document.querySelectorAll("a[href]").forEach(function (anchor) {
-      var href = anchor.getAttribute("href") || "";
-      var file = href.split("#")[0].split("?")[0].split("/").pop();
-      if (hidden[file]) hideLink(anchor);
+      var path = normalizePath(anchor.getAttribute("href") || "");
+      if (hidden[path]) hideLink(anchor);
     });
-    var here = currentFile();
+    var here = currentPath();
     if (!hidden[here]) return;
     var main = document.querySelector("main");
     if (!main) return;
-    main.innerHTML = '<div class="wrap"><p class="index">Guerreras FC</p><h1>Esta sección no está disponible</h1><p>El club ocultó esta parte del sitio.</p><p><a class="btn" href="index.html">Volver al inicio</a></p></div>';
+    main.innerHTML = '<div class="wrap"><p class="index">Guerreras FC</p><h1>' + tr("Esta sección no está disponible") + '</h1><p>' + tr("El club ocultó esta parte del sitio.") + '</p><p><a class="btn" href="/">' + tr("Volver al inicio") + '</a></p></div>';
   }
 
-  fetch("data/site-settings.json", { cache: "no-store" })
+  fetch("/data/site-settings.json", { cache: "no-store" })
     .then(function (response) { return response.ok ? response.json() : null; })
     .then(function (settings) {
       apply(settings);

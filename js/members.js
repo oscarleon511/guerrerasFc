@@ -1,4 +1,6 @@
 (function () {
+  function tr(text){ return window.GFC && window.GFC.t ? window.GFC.t(text) : text; }
+  function applyI18n(root){ if (window.GFC && window.GFC.apply) window.GFC.apply(root || document.body); }
   var csrf = "";
   var loginView = document.querySelector("[data-member-login]");
   var profileView = document.querySelector("[data-member-profile]");
@@ -162,18 +164,19 @@
     photoList.innerHTML = photos.map(function (file, index) {
       var isSelected = file === selected;
       return "<figure class=\"member-photo-card" + (isSelected ? " is-selected" : "") + "\">" +
-        "<button class=\"member-photo-thumb\" type=\"button\" data-member-photo-edit=\"" + encodeURIComponent(file) + "\" aria-label=\"Editar foto " + (index + 1) + "\">" +
-        "<img src=\"/api/member/photo?file=" + encodeURIComponent(file) + "\" alt=\"Foto " + (index + 1) + "\">" +
+        "<button class=\"member-photo-thumb\" type=\"button\" data-member-photo-edit=\"" + encodeURIComponent(file) + "\" aria-label=\"" + tr("Editar foto") + " " + (index + 1) + "\">" +
+        "<img src=\"/api/member/photo?file=" + encodeURIComponent(file) + "\" alt=\"" + tr("Foto") + " " + (index + 1) + "\">" +
         "</button>" +
         "<div class=\"member-photo-card-actions\">" +
-        "<button class=\"btn btn-ghost\" type=\"button\" data-member-photo-edit=\"" + encodeURIComponent(file) + "\">Editar</button>" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-member-photo-edit=\"" + encodeURIComponent(file) + "\">" + tr("Editar") + "</button>" +
         "<button class=\"btn btn-ghost\" type=\"button\" data-member-photo-select=\"" + encodeURIComponent(file) + "\"" +
-        (isSelected ? " disabled" : "") + ">" + (isSelected ? "Seleccionada" : "Seleccionar") + "</button>" +
-        "<button class=\"btn btn-ghost member-photo-remove\" type=\"button\" data-member-photo-remove=\"" + encodeURIComponent(file) + "\">Quitar</button>" +
+        (isSelected ? " disabled" : "") + ">" + (isSelected ? tr("Seleccionada") : tr("Seleccionar")) + "</button>" +
+        "<button class=\"btn btn-ghost member-photo-remove\" type=\"button\" data-member-photo-remove=\"" + encodeURIComponent(file) + "\">" + tr("Quitar") + "</button>" +
         "</div>" +
-        (isSelected ? "<span class=\"member-photo-badge\">Perfil</span>" : "") +
+        (isSelected ? "<span class=\"member-photo-badge\">" + tr("Perfil") + "</span>" : "") +
         "</figure>";
     }).join("");
+    applyI18n(photoList);
   }
 
   function editorCover() {
@@ -337,7 +340,7 @@
     if (extra) extra.textContent = textOrDash(profile.extra);
     if (position) position.textContent = textOrDash(profile.position);
     if (shirtNumber) shirtNumber.textContent = textOrDash(profile.shirtNumber);
-    if (heading) heading.textContent = profile.name || "Tu perfil";
+    if (heading) heading.textContent = profile.name || tr("Tu perfil");
     if (usernameInput) usernameInput.value = profile.documentId || "";
     clearPasswordFields();
     showPasswordSuccess("");
@@ -347,6 +350,16 @@
     paintPaymentHistory(profile);
     paintPaymentButton(profile);
   }
+
+  window.GFC_MEMBERS_REPAINT = function () {
+    if (currentProfile) {
+      paintPhotoGallery(currentProfile);
+      paintPaymentHistory(currentProfile);
+      paintPaymentButton(currentProfile);
+      paintVipButton(currentProfile);
+    }
+    applyI18n(document.body);
+  };
 
   function clearPasswordFields() {
     if (currentPasswordInput) currentPasswordInput.value = "";
@@ -448,7 +461,7 @@
     if (paymentForm) paymentForm.hidden = true;
     paintPaymentButton(null);
     if (paymentHistory) {
-      paymentHistory.innerHTML = "<tr><td class=\"member-payment-empty\" colspan=\"5\">Aún no has enviado pagos.</td></tr>";
+      paymentHistory.innerHTML = "<tr><td class=\"member-payment-empty\" colspan=\"5\">" + tr("Aún no has enviado pagos.") + "</td></tr>";
     }
     paintPaymentSectionAlert(null);
     clearPasswordFields();
@@ -966,9 +979,9 @@
   }
 
   function paymentApprovalLabel(status) {
-    if (status === "approved") return "Approved";
-    if (status === "sentBack") return "Sent back";
-    return "Pending review";
+    if (status === "approved") return tr("Aprobado");
+    if (status === "sentBack") return tr("Devuelto");
+    return tr("En revisión");
   }
 
   function paymentProofSrc(item) {
@@ -994,7 +1007,7 @@
     var list = paymentList(profile);
     paintPaymentSectionAlert(profile);
     if (!list.length) {
-      paymentHistory.innerHTML = "<tr><td class=\"member-payment-empty\" colspan=\"5\">Aún no has enviado pagos.</td></tr>";
+      paymentHistory.innerHTML = "<tr><td class=\"member-payment-empty\" colspan=\"5\">" + tr("Aún no has enviado pagos.") + "</td></tr>";
       return;
     }
     paymentHistory.innerHTML = list.map(function (item) {
@@ -1006,25 +1019,25 @@
       var actions = [];
       if (item.status === "sentBack" && item.sendBackNote) {
         actions.push(
-          "<button class=\"member-payment-message-btn\" type=\"button\" data-member-payment-message=\"" + escapeHtml(item.id) + "\" aria-label=\"Ver mensaje del administrador\" title=\"Ver mensaje\">" +
+          "<button class=\"member-payment-message-btn\" type=\"button\" data-member-payment-message=\"" + escapeHtml(item.id) + "\" aria-label=\"" + tr("Ver mensaje del administrador") + "\" title=\"" + tr("Ver mensaje") + "\">" +
           "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 6.5h16v11H4v-11Zm0 0 8 6 8-6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\"></path></svg>" +
-          "<span class=\"member-payment-message-label\">Mensaje</span>" +
+          "<span class=\"member-payment-message-label\">" + tr("Mensaje") + "</span>" +
           "</button>"
         );
       }
       if (item.proof) {
-        actions.push("<button class=\"btn btn-ghost\" type=\"button\" data-member-payment-view=\"" + encodeURIComponent(item.proof) + "\">Ver foto</button>");
+        actions.push("<button class=\"btn btn-ghost\" type=\"button\" data-member-payment-view=\"" + encodeURIComponent(item.proof) + "\">" + tr("Ver foto") + "</button>");
       }
       if (item.status === "sentBack") {
-        actions.push("<button class=\"btn btn-ghost member-payment-edit\" type=\"button\" data-member-payment-edit=\"" + escapeHtml(item.id) + "\">Editar</button>");
+        actions.push("<button class=\"btn btn-ghost member-payment-edit\" type=\"button\" data-member-payment-edit=\"" + escapeHtml(item.id) + "\">" + tr("Editar") + "</button>");
       }
       var action = actions.length ? "<div class=\"member-payment-action-row\">" + actions.join("") + "</div>" : "—";
       return "<tr class=\"member-payment-row\">" +
-        "<td data-label=\"Fecha\">" + escapeHtml(formatPaymentDate(item.submittedAt)) + "</td>" +
-        "<td data-label=\"Monto\">" + escapeHtml(formatPaymentAmount(item.amount)) + "</td>" +
-        "<td class=\"member-payment-notes\" data-label=\"Notas\">" + sanitizePaymentNotes(item.notes || "") + "</td>" +
-        "<td class=\"member-payment-approval\" data-label=\"Aprobación\">" + (approval ? escapeHtml(approval) : "") + adminNote + "</td>" +
-        "<td class=\"member-payment-action\" data-label=\"Acción\">" + action + "</td>" +
+        "<td data-label=\"" + tr("Fecha") + "\">" + escapeHtml(formatPaymentDate(item.submittedAt)) + "</td>" +
+        "<td data-label=\"" + tr("Monto") + "\">" + escapeHtml(formatPaymentAmount(item.amount)) + "</td>" +
+        "<td class=\"member-payment-notes\" data-label=\"" + tr("Notas") + "\">" + sanitizePaymentNotes(item.notes || "") + "</td>" +
+        "<td class=\"member-payment-approval\" data-label=\"" + tr("Aprobación") + "\">" + (approval ? escapeHtml(approval) : "") + adminNote + "</td>" +
+        "<td class=\"member-payment-action\" data-label=\"" + tr("Acción") + "\">" + action + "</td>" +
         "</tr>";
     }).join("");
   }
@@ -1418,7 +1431,7 @@
   }
 
   function vipWhatsAppUrl(playerName) {
-    var message = "La miembro " + playerName + " está usando la VIP Card de Guerreras; por favor confirma si es una jugadora activa";
+    var message = "La jugadora " + playerName + " está usando la VIP Card de Guerreras; por favor confirma si es una jugadora activa";
     return "https://wa.me/573146777099?text=" + encodeURIComponent(message);
   }
 
@@ -1535,7 +1548,7 @@
       ctx.drawImage(qr, qrX, qrY, qrSize, qrSize);
 
       // Active player badge, top right.
-      var badge = "Active player";
+      var badge = tr("Jugadora activa");
       ctx.font = "700 20px Inter, Arial, sans-serif";
       var badgeWidth = Math.max(132, ctx.measureText(badge).width + 36);
       var badgeHeight = 40;
@@ -1649,4 +1662,9 @@
   }
 
   restoreSession();
+  window.addEventListener("gfc:langchange", function () {
+    applyI18n(document.body);
+    var profile = document.querySelector("[data-member-profile]");
+    if (profile && !profile.hidden && typeof window.GFC_MEMBERS_REPAINT === "function") window.GFC_MEMBERS_REPAINT();
+  });
 })();

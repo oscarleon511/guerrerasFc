@@ -173,9 +173,9 @@
     "Extrema derecha",
     "Extrema izquierda"
   ];
-  var sedes = ["Guerreras Sur 1", "Guerreras Sur 2", "Guerreras Norte", "Guerreras Ciudad del Cample", "N/A"];
+  var sedes = ["Guerreras Sur 1", "Guerreras Sur 2", "Guerreras Norte", "Guerreras Ciudad del Campo", "N/A"];
   var categories = ["A", "B", "C"];
-  var extras = ["All Stars", "Futbol 11", "La Seleccion", "All Stars + Futbol 11", "All Stars + Futbol 11 + Seleccion", "All Stars + Seleccion", "Futbol 11 + Seleccion", "No aplica"];
+  var extras = ["All Stars", "Fútbol 11", "La Selección", "All Stars + Fútbol 11", "All Stars + Fútbol 11 + Selección", "All Stars + Selección", "Fútbol 11 + Selección", "No aplica"];
   var attrHints = {
     pac: "PAC (Pace) – Combines Acceleration and Sprint Speed. Acceleration (burst from a standstill) is usually more impactful in tight spaces, while sprint speed matters for chasing long balls",
     sho: "SHO (Shooting) – Includes Finishing, Long Shots, Penalties, Positioning, Shot Power, and Volleys. Finishing and positioning are key for one-on-ones",
@@ -191,8 +191,8 @@
     { id: "cat-b", label: "B", group: "category", match: "B" },
     { id: "cat-c", label: "C", group: "category", match: "C" },
     { id: "all-stars", label: "All Stars", group: "extra", match: "All Stars" },
-    { id: "futbol-11", label: "Futbol 11", group: "extra", match: "Futbol 11" },
-    { id: "seleccion", label: "La Seleccion", group: "extra", match: "La Seleccion" },
+    { id: "futbol-11", label: "Fútbol 11", group: "extra", match: "Fútbol 11" },
+    { id: "seleccion", label: "La Selección", group: "extra", match: "La Selección" },
     { id: "no-aplica", label: "No aplica", group: "extra", match: "No aplica", exact: true }
   ];
   var squadSheet = "cat-a";
@@ -234,7 +234,7 @@
   var statuses = [
     { id: "active", label: "Activa", hint: "Sin atrasos en el pago y actualmente activa." },
     { id: "paymentApproval", label: "Aprobación de pago", hint: "La jugadora envió el pago y espera la aprobación del administrador para pasar a Activa." },
-    { id: "fullRide", label: "Full ride", hint: "Guerreras cubre por completo la mensualidad de la jugadora." },
+    { id: "fullRide", label: "Beca completa", hint: "Guerreras cubre por completo la mensualidad de la jugadora." },
     { id: "suspended", label: "Suspendida", hint: "Medida disciplinaria del equipo, en cualquier sede." },
     { id: "pending", label: "Pendiente", hint: "Pendiente de revisión del entrenador principal para asignarla a una sede." },
     { id: "late", label: "Activa (tarde)", hint: "Atrasada en el pago de la mensualidad." }
@@ -5231,7 +5231,7 @@
   }
 
   function membersRegisterUrl() {
-    return window.location.origin.replace(/\/$/, "") + "/members.html";
+    return window.location.origin.replace(/\/$/, "") + "/members";
   }
 
   function whatsAppPhone(value) {
@@ -6695,7 +6695,7 @@
       infoSection("training", "Entrenamiento y estado", trainingBody),
       infoSection("stats", "Estadísticas y notas", statsBody),
       infoSection("password", "Contraseña Members", memberPassPanelHtml(item)),
-      infoSection("payments", "Payment history", paymentHistoryHtml(item))
+      infoSection("payments", "Historial de pagos", paymentHistoryHtml(item))
     ].join("");
     document.getElementById("player-notes-input").innerHTML = sanitizeNotes(item.notes);
     limitNotesField();
@@ -6775,9 +6775,9 @@
   }
 
   function paymentStatusLabel(status) {
-    if (status === "approved") return "Approved";
-    if (status === "sentBack") return "Sent back";
-    if (status === "pending") return "Pending review";
+    if (status === "approved") return "Aprobado";
+    if (status === "sentBack") return "Devuelto";
+    if (status === "pending") return "En revisión";
     return String(status || "");
   }
 
@@ -6806,16 +6806,16 @@
     var actions;
     if (payment.status === "pending") {
       actions = "<div class=\"payment-actions\" data-payment-actions=\"" + escapeHtml(payment.id) + "\">" +
-        "<button class=\"btn btn-ghost\" type=\"button\" data-payment-approve=\"" + escapeHtml(payment.id) + "\">Approve</button>" +
-        "<button class=\"btn btn-ghost\" type=\"button\" data-payment-send-back=\"" + escapeHtml(payment.id) + "\">Send back</button>" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-payment-approve=\"" + escapeHtml(payment.id) + "\">Aprobar</button>" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-payment-send-back=\"" + escapeHtml(payment.id) + "\">Devolver</button>" +
         "</div>" +
         "<div class=\"payment-approve-panel\" data-payment-approve-panel=\"" + escapeHtml(payment.id) + "\" hidden>" +
-        "<label class=\"field payment-approve-field\">Approval note" +
+        "<label class=\"field payment-approve-field\">Nota de aprobación" +
         "<input type=\"text\" maxlength=\"200\" data-payment-approve-note=\"" + escapeHtml(payment.id) + "\" placeholder=\"Ej. Mensualidad de diciembre\">" +
         "</label>" +
         "<div class=\"payment-actions\">" +
-        "<button class=\"btn\" type=\"button\" data-payment-approve-confirm=\"" + escapeHtml(payment.id) + "\">Confirm</button>" +
-        "<button class=\"btn btn-ghost\" type=\"button\" data-payment-approve-cancel=\"" + escapeHtml(payment.id) + "\">Cancel</button>" +
+        "<button class=\"btn\" type=\"button\" data-payment-approve-confirm=\"" + escapeHtml(payment.id) + "\">Confirmar</button>" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-payment-approve-cancel=\"" + escapeHtml(payment.id) + "\">Cancelar</button>" +
         "</div></div>" +
         "<div class=\"payment-approve-panel\" data-payment-send-back-panel=\"" + escapeHtml(payment.id) + "\" hidden>" +
         "<label class=\"field payment-approve-field\">Mensaje para la jugadora" +
@@ -6825,18 +6825,18 @@
         "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3.4 11.2 20.2 3.7c.7-.3 1.4.4 1.1 1.1L13.8 21c-.3.7-1.3.6-1.5-.2l-1.7-6.1-6.1-1.7c-.8-.2-.9-1.2-.2-1.5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\"></path></svg>" +
         "</button></span></label>" +
         "<div class=\"payment-actions\">" +
-        "<button class=\"btn btn-ghost\" type=\"button\" data-payment-send-back-cancel=\"" + escapeHtml(payment.id) + "\">Cancel</button>" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-payment-send-back-cancel=\"" + escapeHtml(payment.id) + "\">Cancelar</button>" +
         "</div></div>";
     } else if (payment.status === "approved") {
       actions = "<div class=\"payment-status-block\">" +
-        "<span class=\"payment-status-label\">Approved</span>" +
+        "<span class=\"payment-status-label\">Aprobado</span>" +
         (payment.approvalNote
           ? "<p class=\"payment-approval-note\">" + escapeHtml(payment.approvalNote) + "</p>"
           : "") +
         "</div>";
     } else if (payment.status === "sentBack") {
       actions = "<div class=\"payment-status-block\">" +
-        "<span class=\"payment-status-label\">Sent back</span>" +
+        "<span class=\"payment-status-label\">Devuelto</span>" +
         (payment.sendBackNote
           ? "<p class=\"payment-approval-note\">" + escapeHtml(payment.sendBackNote) + "</p>"
           : "") +
@@ -6893,18 +6893,18 @@
     var notesFilter = "<input class=\"roster-filter\" data-payment-filter=\"notes\" type=\"search\" placeholder=\"Filtrar\" aria-label=\"Filtrar notas\" value=\"" + escapeHtml(paymentFilters.notes) + "\">";
     var statusFilter = "<select class=\"roster-filter\" data-payment-filter=\"status\" aria-label=\"Filtrar estado\">" +
       "<option value=\"\">Todas</option>" +
-      "<option value=\"pending\"" + (paymentFilters.status === "pending" ? " selected" : "") + ">Pending review</option>" +
-      "<option value=\"approved\"" + (paymentFilters.status === "approved" ? " selected" : "") + ">Approved</option>" +
-      "<option value=\"sentBack\"" + (paymentFilters.status === "sentBack" ? " selected" : "") + ">Sent back</option>" +
+      "<option value=\"pending\"" + (paymentFilters.status === "pending" ? " selected" : "") + ">En revisión</option>" +
+      "<option value=\"approved\"" + (paymentFilters.status === "approved" ? " selected" : "") + ">Aprobado</option>" +
+      "<option value=\"sentBack\"" + (paymentFilters.status === "sentBack" ? " selected" : "") + ">Devuelto</option>" +
       "</select>";
     return "<div class=\"wide payment-history\">" +
       "<div class=\"payment-table-wrap\">" +
       "<table class=\"payment-table payment-grid\">" +
       "<thead><tr>" +
-      paymentFilterCell("Date Submitted", "submittedAt", dateFilter) +
-      paymentFilterCell("Payment Amount", "amount", amountFilter) +
-      paymentFilterCell("Notes", "notes", notesFilter) +
-      paymentFilterCell("Action", "status", statusFilter) +
+      paymentFilterCell("Fecha", "submittedAt", dateFilter) +
+      paymentFilterCell("Monto", "amount", amountFilter) +
+      paymentFilterCell("Notas", "notes", notesFilter) +
+      paymentFilterCell("Acción", "status", statusFilter) +
       "</tr></thead>" +
       "<tbody data-payment-history>" + paymentHistoryRowsHtml(item) + "</tbody>" +
       "</table></div></div>";

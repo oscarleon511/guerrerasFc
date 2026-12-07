@@ -21,10 +21,15 @@
     }).trim();
   }
 
+  function tr(text) {
+    return window.GFC && window.GFC.t ? window.GFC.t(text) : text;
+  }
+
   function formatWhen(item) {
     var parts = String(item.date || "").split("-");
     var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-    var text = date.toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    var locale = window.GFC && window.GFC.locale ? window.GFC.locale() : "es-CO";
+    var text = date.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
     if (item.time) text += " · " + item.time;
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
@@ -48,10 +53,10 @@
   }
 
   function shareEvent(item, status) {
-    var url = new URL("eventos.html", location.href);
+    var url = new URL("/eventos", location.origin);
     url.search = "?evento=" + encodeURIComponent(item.id);
     var payload = { title: item.name, text: item.name, url: url.toString() };
-    function copied() { status.textContent = "Enlace copiado."; }
+    function copied() { status.textContent = tr("Enlace copiado."); }
     if (navigator.share) {
       navigator.share(payload).catch(function (error) {
         if (error && error.name === "AbortError") return;
@@ -139,12 +144,12 @@
     var prev = document.createElement("button");
     prev.type = "button";
     prev.className = "event-nav event-prev";
-    prev.setAttribute("aria-label", "Anterior");
+    prev.setAttribute("aria-label", tr("Anterior"));
     prev.textContent = "‹";
     var next = document.createElement("button");
     next.type = "button";
     next.className = "event-nav event-next";
-    next.setAttribute("aria-label", "Siguiente");
+    next.setAttribute("aria-label", tr("Siguiente"));
     next.textContent = "›";
     var dots = document.createElement("div");
     dots.className = "event-dots";
@@ -197,7 +202,7 @@
     list.innerHTML = "";
     if (!events.length) {
       var empty = document.createElement("p");
-      empty.textContent = "Todavía no hay eventos.";
+      empty.textContent = tr("Todavía no hay eventos.");
       list.appendChild(empty);
       return;
     }
@@ -230,7 +235,7 @@
       var button = document.createElement("button");
       button.type = "button";
       button.className = "btn";
-      button.textContent = "Compartir";
+      button.textContent = tr("Compartir");
       var status = document.createElement("p");
       status.className = "event-share-status";
       status.setAttribute("role", "status");
@@ -242,6 +247,13 @@
     });
   }
 
+  var cachedEvents = [];
+
+  function paint(events) {
+    cachedEvents = events;
+    render(events);
+  }
+
   fetch("/api/events", { cache: "no-store" })
     .then(function (response) { return response.ok ? response.json() : { events: [] }; })
     .then(function (data) {
@@ -250,7 +262,7 @@
         if (a.date !== b.date) return a.date < b.date ? 1 : -1;
         return String(b.time || "").localeCompare(String(a.time || ""));
       });
-      render(events);
+      paint(events);
       var focusId = new URLSearchParams(location.search).get("evento") || "";
       if (!focusId) return;
       var target = document.getElementById("evento-" + focusId);
@@ -261,10 +273,15 @@
       }
       if (missing) {
         missing.hidden = false;
-        missing.textContent = "Este evento no está publicado.";
+        missing.textContent = tr("Este evento no está publicado.");
       }
     })
     .catch(function () {
-      list.textContent = "No se pudieron cargar los eventos.";
+      list.textContent = tr("No se pudieron cargar los eventos.");
     });
+
+  window.addEventListener("gfc:langchange", function () {
+    if (cachedEvents.length) paint(cachedEvents);
+    else if (list && !list.children.length) list.textContent = tr("Todavía no hay eventos.");
+  });
 })();

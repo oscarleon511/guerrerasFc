@@ -11,7 +11,7 @@
   function logo(sponsor) {
     var src = "/api/sponsors/media?id=" + encodeURIComponent(sponsor.id) + "&file=" + encodeURIComponent(sponsor.photo);
     var name = sponsor.name || "Patrocinador";
-    return "<a href=\"patrocinadores.html\" aria-label=\"" + escapeHtml(name) + ", ver patrocinadores\"><img src=\"" + escapeHtml(src) + "\" alt=\"\"></a>";
+    return "<a href=\"/patrocinadores\" aria-label=\"" + escapeHtml(name) + ", ver patrocinadores\"><img src=\"" + escapeHtml(src) + "\" alt=\"\"></a>";
   }
 
   if (band && track) {
