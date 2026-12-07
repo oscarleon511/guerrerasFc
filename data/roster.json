@@ -137,7 +137,7 @@
     "status": "active",
     "addedOn": "2026-11-23",
     "paymentDue": "",
-    "paidOn": "2026-11-30",
+    "paidOn": "2026-12-06",
     "pac": "",
     "sho": "",
     "pas": "",
@@ -153,9 +153,30 @@
     "gkSpeed": "",
     "notes": "",
     "photos": [
+      "37bdad7b2cc91c2c.jpg",
       "1fc2c616e6cbb2e1.png"
     ],
     "payments": [
+      {
+        "id": "pay-f13127f1ee08f8c6",
+        "submittedAt": "2026-12-07T03:15:12.981Z",
+        "amount": "300000",
+        "notes": "Este el pago de los uniformes. Done. Ya lo pague",
+        "proof": "a7ad37aba5973377.jpg",
+        "status": "approved",
+        "approvalNote": "revisado",
+        "sendBackNote": ""
+      },
+      {
+        "id": "pay-5b838e0c2a040682",
+        "submittedAt": "2026-12-07T02:42:36.754Z",
+        "amount": "115000",
+        "notes": "Mensualidad. Done",
+        "proof": "8eb6eba524a46fdc.jpg",
+        "status": "approved",
+        "approvalNote": "Pago ha sido aprovado",
+        "sendBackNote": ""
+      },
       {
         "id": "pay-ff7701530e1ed58c",
         "submittedAt": "2026-11-30T06:06:38.029Z",
@@ -163,7 +184,8 @@
         "notes": "Hola Alex, he pagado la mensualidad the Diciember. Ya puse el monto correcto",
         "proof": "de21c00e005e0685.jpg",
         "status": "approved",
-        "approvalNote": "Mensualidad diciembre"
+        "approvalNote": "Mensualidad diciembre",
+        "sendBackNote": ""
       }
     ]
   },

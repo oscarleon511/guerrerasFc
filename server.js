@@ -585,7 +585,8 @@ function cleanPayments(value) {
       notes: cleanNotes(item.notes).slice(0, 8000),
       proof: proof || "",
       status: cleanPaymentStatus(item.status),
-      approvalNote: cleanText(item.approvalNote, 200)
+      approvalNote: cleanText(item.approvalNote, 200),
+      sendBackNote: cleanText(item.sendBackNote, 200)
     });
   });
   return list.slice(0, 100);
@@ -600,7 +601,8 @@ function publicPayments(player) {
       notes: item.notes,
       proof: item.proof,
       status: item.status,
-      approvalNote: item.approvalNote || ""
+      approvalNote: item.approvalNote || "",
+      sendBackNote: item.sendBackNote || ""
     };
   });
 }
@@ -1117,6 +1119,7 @@ function publicMemberProfile(player) {
     shortSize: player.shortSize || "",
     shoeSize: player.shoeSize || "",
     photo: photos[0] || "",
+    photos: photos,
     documentId: cleanText(player && player.documentId, 40),
     status: status,
     vipCardEligible: vipCardEligible(status),
@@ -2283,6 +2286,8 @@ async function handleApi(req, res, pathname) {
     if (index < 0) return sendJson(res, 404, { error: "No se encontró la jugadora." });
     const dir = playerPhotoDir(member.playerId);
     if (!dir) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+    const current = cleanPhotos(roster[index].photos);
+    if (current.length >= 5) return sendJson(res, 400, { error: "Ya tienes 5 fotos. Quita una para agregar otra." });
     const raw = String(body.data || "").replace(/\s/g, "");
     const base64 = raw.indexOf(",") >= 0 ? raw.split(",").pop() : raw;
     if (!/^[A-Za-z0-9+/=]+$/.test(base64)) return sendJson(res, 400, { error: "La foto no se pudo leer." });
@@ -2293,16 +2298,95 @@ async function handleApi(req, res, pathname) {
     const filename = crypto.randomBytes(8).toString("hex") + "." + kind;
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, filename), buffer);
+    const photos = current.length ? current.concat([filename]) : [filename];
+    roster[index] = Object.assign({}, roster[index], { photos: cleanPhotos(photos) });
+    writeJson(ROSTER_FILE, roster);
+    syncRosterPhotos(roster);
+    return sendJson(res, 200, { profile: publicMemberProfile(roster[index]) });
+  }
+  if (req.method === "POST" && pathname === "/api/member/photo/replace") {
+    const member = getMemberSession(req);
+    if (!member) return sendJson(res, 401, { error: "Debes iniciar sesión." });
+    const type = String(req.headers["content-type"] || "");
+    if (!type.includes("application/json")) return sendJson(res, 415, { error: "Solicitud rechazada." });
+    if (!sameOrigin(req) || !memberCsrfOk(req, member)) return sendJson(res, 403, { error: "Solicitud rechazada." });
+    const body = await readBody(req, 5000000);
+    const file = cleanText(body.file, 24);
+    const roster = storedRoster();
+    const index = roster.findIndex(function (item) { return item && item.id === member.playerId; });
+    if (index < 0) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+    const dir = playerPhotoDir(member.playerId);
+    if (!dir) return sendJson(res, 404, { error: "No se encontró la jugadora." });
     const current = cleanPhotos(roster[index].photos);
-    const previous = current[0];
-    const photos = [filename].concat(current.filter(function (name) { return name !== filename; })).slice(0, 5);
+    const photoIndex = current.indexOf(file);
+    if (!PHOTO_NAME.test(file) || photoIndex === -1) {
+      return sendJson(res, 404, { error: "No se encontró la foto." });
+    }
+    const raw = String(body.data || "").replace(/\s/g, "");
+    const base64 = raw.indexOf(",") >= 0 ? raw.split(",").pop() : raw;
+    if (!/^[A-Za-z0-9+/=]+$/.test(base64)) return sendJson(res, 400, { error: "La foto no se pudo leer." });
+    const buffer = Buffer.from(base64, "base64");
+    if (buffer.length < 32 || buffer.length > 2500000) return sendJson(res, 400, { error: "La foto debe pesar menos de 2.5 MB." });
+    const kind = imageKind(buffer);
+    if (!kind) return sendJson(res, 400, { error: "La foto debe ser JPG, PNG o WebP." });
+    const filename = crypto.randomBytes(8).toString("hex") + "." + kind;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, filename), buffer);
+    const photos = current.slice();
+    photos[photoIndex] = filename;
+    roster[index] = Object.assign({}, roster[index], { photos: cleanPhotos(photos) });
+    writeJson(ROSTER_FILE, roster);
+    syncRosterPhotos(roster);
+    const old = path.join(dir, file);
+    if (fs.existsSync(old) && fs.statSync(old).isFile()) {
+      try { fs.unlinkSync(old); } catch (error) {}
+    }
+    return sendJson(res, 200, { profile: publicMemberProfile(roster[index]) });
+  }
+  if (req.method === "POST" && pathname === "/api/member/photo/select") {
+    const member = getMemberSession(req);
+    if (!member) return sendJson(res, 401, { error: "Debes iniciar sesión." });
+    const type = String(req.headers["content-type"] || "");
+    if (!type.includes("application/json")) return sendJson(res, 415, { error: "Solicitud rechazada." });
+    if (!sameOrigin(req) || !memberCsrfOk(req, member)) return sendJson(res, 403, { error: "Solicitud rechazada." });
+    const body = await readBody(req);
+    const file = cleanText(body.file, 24);
+    const roster = storedRoster();
+    const index = roster.findIndex(function (item) { return item && item.id === member.playerId; });
+    if (index < 0) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+    const current = cleanPhotos(roster[index].photos);
+    if (!PHOTO_NAME.test(file) || current.indexOf(file) === -1) {
+      return sendJson(res, 404, { error: "No se encontró la foto." });
+    }
+    const photos = [file].concat(current.filter(function (name) { return name !== file; }));
+    roster[index] = Object.assign({}, roster[index], { photos: photos });
+    writeJson(ROSTER_FILE, roster);
+    return sendJson(res, 200, { profile: publicMemberProfile(roster[index]) });
+  }
+  if (req.method === "POST" && pathname === "/api/member/photo/remove") {
+    const member = getMemberSession(req);
+    if (!member) return sendJson(res, 401, { error: "Debes iniciar sesión." });
+    const type = String(req.headers["content-type"] || "");
+    if (!type.includes("application/json")) return sendJson(res, 415, { error: "Solicitud rechazada." });
+    if (!sameOrigin(req) || !memberCsrfOk(req, member)) return sendJson(res, 403, { error: "Solicitud rechazada." });
+    const body = await readBody(req);
+    const file = cleanText(body.file, 24);
+    const roster = storedRoster();
+    const index = roster.findIndex(function (item) { return item && item.id === member.playerId; });
+    if (index < 0) return sendJson(res, 404, { error: "No se encontró la jugadora." });
+    const current = cleanPhotos(roster[index].photos);
+    if (!PHOTO_NAME.test(file) || current.indexOf(file) === -1) {
+      return sendJson(res, 404, { error: "No se encontró la foto." });
+    }
+    const photos = current.filter(function (name) { return name !== file; });
     roster[index] = Object.assign({}, roster[index], { photos: photos });
     writeJson(ROSTER_FILE, roster);
     syncRosterPhotos(roster);
-    if (previous && previous !== filename) {
-      const old = path.join(dir, previous);
-      if (fs.existsSync(old) && fs.statSync(old).isFile() && photos.indexOf(previous) === -1) {
-        try { fs.unlinkSync(old); } catch (error) {}
+    const dir = playerPhotoDir(member.playerId);
+    if (dir) {
+      const full = path.join(dir, file);
+      if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+        try { fs.unlinkSync(full); } catch (error) {}
       }
     }
     return sendJson(res, 200, { profile: publicMemberProfile(roster[index]) });
@@ -2373,7 +2457,8 @@ async function handleApi(req, res, pathname) {
       notes: notes,
       proof: proof,
       status: "pending",
-      approvalNote: ""
+      approvalNote: "",
+      sendBackNote: ""
     };
     if (editing) payments[found.index] = entry;
     else payments.unshift(entry);
@@ -2933,7 +3018,8 @@ async function handleApi(req, res, pathname) {
     const payments = found.payments.slice();
     payments[found.index] = Object.assign({}, found.payment, {
       status: "approved",
-      approvalNote: approvalNote
+      approvalNote: approvalNote,
+      sendBackNote: ""
     });
     roster[index] = Object.assign({}, roster[index], {
       payments: cleanPayments(payments),
@@ -2947,6 +3033,8 @@ async function handleApi(req, res, pathname) {
     const body = await readBody(req);
     const id = cleanText(body.id, 40);
     const paymentId = cleanText(body.paymentId, 40);
+    const sendBackNote = cleanText(body.sendBackNote, 200);
+    if (!sendBackNote) return sendJson(res, 400, { error: "Escribe el mensaje para la jugadora." });
     const roster = storedRoster();
     const index = roster.findIndex(function (item) { return item && item.id === id; });
     if (index < 0) return sendJson(res, 404, { error: "No se encontró la jugadora." });
@@ -2954,7 +3042,11 @@ async function handleApi(req, res, pathname) {
     if (!found.payment) return sendJson(res, 404, { error: "No se encontró el pago." });
     if (found.payment.status !== "pending") return sendJson(res, 400, { error: "Solo se pueden devolver pagos en revisión." });
     const payments = found.payments.slice();
-    payments[found.index] = Object.assign({}, found.payment, { status: "sentBack" });
+    payments[found.index] = Object.assign({}, found.payment, {
+      status: "sentBack",
+      sendBackNote: sendBackNote,
+      approvalNote: ""
+    });
     roster[index] = Object.assign({}, roster[index], {
       payments: cleanPayments(payments),
       status: "late"

@@ -12,14 +12,42 @@
   var drop = document.querySelector("[data-member-drop]");
   var fileInput = document.querySelector("[data-member-photo-file]");
   var pickButton = document.querySelector("[data-member-photo-pick]");
+  var photoList = document.querySelector("[data-member-photo-list]");
+  var photoLead = document.querySelector("[data-member-photo-lead]");
+  var photoEmpty = document.querySelector("[data-member-photo-empty]");
+  var photoEditor = document.querySelector("[data-member-photo-editor]");
+  var photoCanvas = document.querySelector("[data-member-photo-canvas]");
+  var photoZoom = document.querySelector("[data-member-photo-zoom]");
+  var photoZoomOut = document.querySelector("[data-member-photo-zoom-out]");
+  var photoZoomIn = document.querySelector("[data-member-photo-zoom-in]");
+  var photoApply = document.querySelector("[data-member-photo-apply]");
+  var photoCancel = document.querySelector("[data-member-photo-cancel]");
+  var photoEditorStatus = document.querySelector("[data-member-photo-editor-status]");
   var logoutButton = document.querySelector("[data-member-logout]");
+  var editorImage = null;
+  var editorFile = "";
+  var editorZoom = 1;
+  var editorX = 0;
+  var editorY = 0;
+  var editorDrag = null;
+  var editorBox = 320;
   var vipButton = document.querySelector("[data-member-vip-download]");
   var vipHint = document.querySelector("[data-member-vip-hint]");
   var paymentOpen = document.querySelector("[data-member-payment-open]");
   var paymentForm = document.querySelector("[data-member-payment-form]");
   var paymentDrop = document.querySelector("[data-member-payment-drop]");
   var paymentPreview = document.querySelector("[data-member-payment-preview]");
+  var paymentPreviewHint = document.querySelector("[data-member-payment-preview-hint]");
   var paymentDropCopy = document.querySelector("[data-member-payment-drop-copy]");
+  var proofDialog = document.querySelector("[data-member-proof-dialog]");
+  var proofStage = document.querySelector("[data-member-proof-stage]");
+  var proofImage = document.querySelector("[data-member-proof-image]");
+  var proofZoom = document.querySelector("[data-member-proof-zoom]");
+  var proofZoomOut = document.querySelector("[data-member-proof-zoom-out]");
+  var proofZoomIn = document.querySelector("[data-member-proof-zoom-in]");
+  var proofClose = document.querySelector("[data-member-proof-close]");
+  var proofZoomValue = 1;
+  var proofDrag = null;
   var paymentPick = document.querySelector("[data-member-payment-pick]");
   var paymentCamera = document.querySelector("[data-member-payment-camera]");
   var paymentFile = document.querySelector("[data-member-payment-file]");
@@ -29,6 +57,11 @@
   var paymentSubmit = document.querySelector("[data-member-payment-submit]");
   var paymentCancel = document.querySelector("[data-member-payment-cancel]");
   var paymentHistory = document.querySelector("[data-member-payment-history]");
+  var paymentSectionAlert = document.querySelector("[data-member-payment-alert]");
+  var paymentSendBackNote = document.querySelector("[data-member-payment-sendback]");
+  var paymentMessageDialog = document.querySelector("[data-member-payment-message-dialog]");
+  var paymentMessageText = document.querySelector("[data-member-payment-message-text]");
+  var paymentMessageClose = document.querySelector("[data-member-payment-message-close]");
   var usernameInput = document.querySelector("[data-member-username]");
   var currentPasswordInput = document.querySelector("[data-member-current-password]");
   var newPasswordInput = document.querySelector("[data-member-new-password]");
@@ -82,13 +115,22 @@
     return text || "—";
   }
 
+  function profilePhotos(profile) {
+    if (profile && Array.isArray(profile.photos) && profile.photos.length) {
+      return profile.photos.map(function (name) { return String(name || ""); }).filter(Boolean).slice(0, 5);
+    }
+    if (profile && profile.photo) return [String(profile.photo)];
+    return [];
+  }
+
   function paintAvatar(profile) {
     if (!avatar) return;
     avatar.textContent = "";
     avatar.classList.remove("has-photo");
-    if (profile && profile.photo) {
+    var selected = profilePhotos(profile)[0] || "";
+    if (selected) {
       var img = document.createElement("img");
-      img.src = "/api/member/photo?file=" + encodeURIComponent(profile.photo);
+      img.src = "/api/member/photo?file=" + encodeURIComponent(selected);
       img.alt = "";
       img.width = 96;
       img.height = 96;
@@ -97,6 +139,151 @@
       return;
     }
     avatar.textContent = "🙂";
+  }
+
+  function paintPhotoGallery(profile) {
+    var photos = profilePhotos(profile);
+    var selected = photos[0] || "";
+    var full = photos.length >= 5;
+    if (photoEmpty) photoEmpty.hidden = photos.length > 0;
+    if (drop) drop.classList.toggle("is-full", full);
+    if (photoLead) {
+      photoLead.textContent = full
+        ? "Ya tienes 5 fotos. Quita una para agregar otra."
+        : "Suelta una foto aquí o elígela.";
+    }
+    if (pickButton) pickButton.disabled = full;
+    if (!photoList) return;
+    if (!photos.length) {
+      photoList.innerHTML = "";
+      return;
+    }
+    photoList.innerHTML = photos.map(function (file, index) {
+      var isSelected = file === selected;
+      return "<figure class=\"member-photo-card" + (isSelected ? " is-selected" : "") + "\">" +
+        "<button class=\"member-photo-thumb\" type=\"button\" data-member-photo-edit=\"" + encodeURIComponent(file) + "\" aria-label=\"Editar foto " + (index + 1) + "\">" +
+        "<img src=\"/api/member/photo?file=" + encodeURIComponent(file) + "\" alt=\"Foto " + (index + 1) + "\">" +
+        "</button>" +
+        "<div class=\"member-photo-card-actions\">" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-member-photo-edit=\"" + encodeURIComponent(file) + "\">Editar</button>" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-member-photo-select=\"" + encodeURIComponent(file) + "\"" +
+        (isSelected ? " disabled" : "") + ">" + (isSelected ? "Seleccionada" : "Seleccionar") + "</button>" +
+        "<button class=\"btn btn-ghost member-photo-remove\" type=\"button\" data-member-photo-remove=\"" + encodeURIComponent(file) + "\">Quitar</button>" +
+        "</div>" +
+        (isSelected ? "<span class=\"member-photo-badge\">Perfil</span>" : "") +
+        "</figure>";
+    }).join("");
+  }
+
+  function editorCover() {
+    return Math.max(editorBox / editorImage.width, editorBox / editorImage.height);
+  }
+
+  function paintPhotoEditor() {
+    if (!photoCanvas || !editorImage) return;
+    var context = photoCanvas.getContext("2d");
+    var ratio = Math.min(window.devicePixelRatio || 1, 2);
+    photoCanvas.width = editorBox * ratio;
+    photoCanvas.height = editorBox * ratio;
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    var scale = editorCover() * editorZoom;
+    var width = editorImage.width * scale;
+    var height = editorImage.height * scale;
+    var minX = editorBox - width;
+    var minY = editorBox - height;
+    if (editorX > 0) editorX = 0;
+    if (editorY > 0) editorY = 0;
+    if (editorX < minX) editorX = minX;
+    if (editorY < minY) editorY = minY;
+    context.fillStyle = "#121212";
+    context.fillRect(0, 0, editorBox, editorBox);
+    context.drawImage(editorImage, editorX, editorY, width, height);
+  }
+
+  function setEditorZoom(next) {
+    if (!editorImage) return;
+    var zoom = Math.min(3, Math.max(1, next));
+    var oldScale = editorCover() * editorZoom;
+    var nextScale = editorCover() * zoom;
+    var centerX = (editorBox / 2 - editorX) / oldScale;
+    var centerY = (editorBox / 2 - editorY) / oldScale;
+    editorZoom = zoom;
+    editorX = editorBox / 2 - centerX * nextScale;
+    editorY = editorBox / 2 - centerY * nextScale;
+    if (photoZoom) photoZoom.value = String(zoom);
+    paintPhotoEditor();
+  }
+
+  function setPhotoEditorStatus(message) {
+    if (!photoEditorStatus) return;
+    photoEditorStatus.textContent = message || "";
+  }
+
+  function closePhotoEditor() {
+    editorImage = null;
+    editorFile = "";
+    editorDrag = null;
+    editorZoom = 1;
+    editorX = 0;
+    editorY = 0;
+    if (photoEditor) photoEditor.hidden = true;
+    if (photoApply) photoApply.disabled = false;
+    setPhotoEditorStatus("");
+  }
+
+  function openPhotoEditor(file) {
+    if (!file || !photoEditor) return;
+    var image = new Image();
+    image.onload = function () {
+      editorImage = image;
+      editorFile = file;
+      editorZoom = 1;
+      editorX = 0;
+      editorY = 0;
+      if (photoZoom) photoZoom.value = "1";
+      setPhotoEditorStatus("");
+      if (photoApply) photoApply.disabled = false;
+      photoEditor.hidden = false;
+      paintPhotoEditor();
+      photoEditor.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
+    image.onerror = function () {
+      showError(profileError, "La foto no se pudo abrir.");
+    };
+    image.src = "/api/member/photo?file=" + encodeURIComponent(file) + "&t=" + Date.now();
+  }
+
+  function applyPhotoEdit() {
+    if (!editorImage || !editorFile) return;
+    var scale = editorCover() * editorZoom;
+    var sourceX = Math.max(0, -editorX / scale);
+    var sourceY = Math.max(0, -editorY / scale);
+    var sourceSize = editorBox / scale;
+    var output = 1200;
+    var canvas = document.createElement("canvas");
+    canvas.width = output;
+    canvas.height = output;
+    var context = canvas.getContext("2d");
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, output, output);
+    context.drawImage(editorImage, sourceX, sourceY, sourceSize, sourceSize, 0, 0, output, output);
+    var data = canvas.toDataURL("image/jpeg", 0.8);
+    if (photoApply) photoApply.disabled = true;
+    setPhotoEditorStatus("Guardando…");
+    showError(profileError, "");
+    api("/api/member/photo/replace", "POST", { file: editorFile, data: data }).then(function (result) {
+      if (photoApply) photoApply.disabled = false;
+      if (!result.ok) {
+        setPhotoEditorStatus(result.data.error || "No se pudo guardar la foto.");
+        return;
+      }
+      closePhotoEditor();
+      fillProfile(result.data.profile || {});
+      showStatus("Foto ajustada.");
+    }).catch(function () {
+      if (photoApply) photoApply.disabled = false;
+      setPhotoEditorStatus("No se pudo guardar la foto.");
+    });
   }
 
   function canDownloadVip(profile) {
@@ -154,6 +341,7 @@
     clearPasswordFields();
     showPasswordSuccess("");
     paintAvatar(profile);
+    paintPhotoGallery(profile);
     paintVipButton(profile);
     paintPaymentHistory(profile);
     paintPaymentButton(profile);
@@ -261,6 +449,7 @@
     if (paymentHistory) {
       paymentHistory.innerHTML = "<tr><td class=\"member-payment-empty\" colspan=\"5\">Aún no has enviado pagos.</td></tr>";
     }
+    paintPaymentSectionAlert(null);
     clearPasswordFields();
     showPasswordError("");
     showPasswordSuccess("");
@@ -514,6 +703,10 @@
 
   function uploadPhoto(file) {
     if (!file) return;
+    if (profilePhotos(currentProfile).length >= 5) {
+      showError(profileError, "Ya tienes 5 fotos. Quita una para agregar otra.");
+      return;
+    }
     showError(profileError, "");
     showStatus("Subiendo foto…");
     readFileAsDataUrl(file).then(function (data) {
@@ -525,15 +718,110 @@
         return;
       }
       fillProfile(result.data.profile || {});
-      showStatus("Foto actualizada.");
+      showStatus("Foto agregada.");
     }).catch(function () {
       showStatus("");
       showError(profileError, "No se pudo subir la foto.");
     });
   }
 
+  function selectPhoto(file) {
+    if (!file) return;
+    showError(profileError, "");
+    showStatus("Actualizando foto de perfil…");
+    api("/api/member/photo/select", "POST", { file: file }).then(function (result) {
+      if (!result.ok) {
+        showStatus("");
+        showError(profileError, result.data.error || "No se pudo seleccionar la foto.");
+        return;
+      }
+      fillProfile(result.data.profile || {});
+      showStatus("Foto de perfil actualizada.");
+    }).catch(function () {
+      showStatus("");
+      showError(profileError, "No se pudo seleccionar la foto.");
+    });
+  }
+
+  function removePhoto(file) {
+    if (!file) return;
+    showError(profileError, "");
+    showStatus("Quitando foto…");
+    api("/api/member/photo/remove", "POST", { file: file }).then(function (result) {
+      if (!result.ok) {
+        showStatus("");
+        showError(profileError, result.data.error || "No se pudo quitar la foto.");
+        return;
+      }
+      if (editorFile && editorFile === file) closePhotoEditor();
+      fillProfile(result.data.profile || {});
+      showStatus("Foto quitada.");
+    }).catch(function () {
+      showStatus("");
+      showError(profileError, "No se pudo quitar la foto.");
+    });
+  }
+
+  if (photoList) {
+    photoList.addEventListener("click", function (event) {
+      var editBtn = event.target.closest("[data-member-photo-edit]");
+      if (editBtn) {
+        openPhotoEditor(decodeURIComponent(editBtn.getAttribute("data-member-photo-edit") || ""));
+        return;
+      }
+      var selectBtn = event.target.closest("[data-member-photo-select]");
+      if (selectBtn && !selectBtn.disabled) {
+        selectPhoto(decodeURIComponent(selectBtn.getAttribute("data-member-photo-select") || ""));
+        return;
+      }
+      var removeBtn = event.target.closest("[data-member-photo-remove]");
+      if (removeBtn) {
+        removePhoto(decodeURIComponent(removeBtn.getAttribute("data-member-photo-remove") || ""));
+      }
+    });
+  }
+
+  if (photoCanvas) {
+    photoCanvas.addEventListener("pointerdown", function (event) {
+      if (!editorImage) return;
+      editorDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, ox: editorX, oy: editorY };
+      photoCanvas.setPointerCapture(event.pointerId);
+    });
+    photoCanvas.addEventListener("pointermove", function (event) {
+      if (!editorDrag || event.pointerId !== editorDrag.id) return;
+      editorX = editorDrag.ox + (event.clientX - editorDrag.x);
+      editorY = editorDrag.oy + (event.clientY - editorDrag.y);
+      paintPhotoEditor();
+    });
+    photoCanvas.addEventListener("pointerup", function () { editorDrag = null; });
+    photoCanvas.addEventListener("pointercancel", function () { editorDrag = null; });
+  }
+  if (photoZoom) {
+    photoZoom.addEventListener("input", function (event) {
+      setEditorZoom(Number(event.target.value) || 1);
+    });
+  }
+  if (photoZoomOut) {
+    photoZoomOut.addEventListener("click", function () { setEditorZoom(editorZoom - 0.15); });
+  }
+  if (photoZoomIn) {
+    photoZoomIn.addEventListener("click", function () { setEditorZoom(editorZoom + 0.15); });
+  }
+  if (photoApply) {
+    photoApply.addEventListener("click", applyPhotoEdit);
+  }
+  if (photoCancel) {
+    photoCancel.addEventListener("click", closePhotoEditor);
+  }
+
   if (pickButton && fileInput) {
-    pickButton.addEventListener("click", function () { fileInput.click(); });
+    pickButton.addEventListener("click", function () {
+      if (profilePhotos(currentProfile).length >= 5) {
+        showError(profileError, "Ya tienes 5 fotos. Quita una para agregar otra.");
+        return;
+      }
+      fileInput.click();
+    });
     fileInput.addEventListener("change", function () {
       var file = fileInput.files && fileInput.files[0];
       fileInput.value = "";
@@ -545,6 +833,7 @@
     ["dragenter", "dragover"].forEach(function (type) {
       drop.addEventListener(type, function (event) {
         event.preventDefault();
+        if (profilePhotos(currentProfile).length >= 5) return;
         drop.classList.add("is-drag");
       });
     });
@@ -555,6 +844,10 @@
       });
     });
     drop.addEventListener("drop", function (event) {
+      if (profilePhotos(currentProfile).length >= 5) {
+        showError(profileError, "Ya tienes 5 fotos. Quita una para agregar otra.");
+        return;
+      }
       var file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
       uploadPhoto(file);
     });
@@ -600,10 +893,25 @@
     return date.getFullYear() + "-" + month + "-" + day;
   }
 
+  function paymentAmountDigits(value) {
+    return String(value || "").replace(/[^\d]/g, "").slice(0, 9);
+  }
+
   function formatPaymentAmount(value) {
-    var digits = String(value || "").replace(/[^\d]/g, "");
+    var digits = paymentAmountDigits(value);
     if (!digits) return "—";
     return "$" + Number(digits).toLocaleString("es-CO");
+  }
+
+  function formatPaymentAmountInput(value) {
+    var digits = paymentAmountDigits(value);
+    if (!digits) return "";
+    return "$" + Number(digits).toLocaleString("es-CO");
+  }
+
+  function setPaymentAmountValue(value) {
+    if (!paymentAmount) return;
+    paymentAmount.value = formatPaymentAmountInput(value);
   }
 
   function paymentList(profile) {
@@ -645,30 +953,104 @@
 
   function paymentApprovalLabel(status) {
     if (status === "approved") return "Approved";
-    if (status === "sentBack") return "";
+    if (status === "sentBack") return "Sent back";
     return "Pending review";
+  }
+
+  function paymentProofSrc(item) {
+    if (!item || !item.proof) return "";
+    return "/api/member/payment/proof?file=" + encodeURIComponent(item.proof);
+  }
+
+  function hasPendingAdminPaymentMessage(profile) {
+    return paymentList(profile).some(function (item) {
+      return item && item.status === "sentBack" && !!String(item.sendBackNote || "").trim();
+    });
+  }
+
+  function paintPaymentSectionAlert(profile) {
+    if (!paymentSectionAlert) return;
+    var pending = hasPendingAdminPaymentMessage(profile);
+    paymentSectionAlert.hidden = !pending;
+    paymentSectionAlert.setAttribute("aria-hidden", pending ? "false" : "true");
   }
 
   function paintPaymentHistory(profile) {
     if (!paymentHistory) return;
     var list = paymentList(profile);
+    paintPaymentSectionAlert(profile);
     if (!list.length) {
       paymentHistory.innerHTML = "<tr><td class=\"member-payment-empty\" colspan=\"5\">Aún no has enviado pagos.</td></tr>";
       return;
     }
     paymentHistory.innerHTML = list.map(function (item) {
       var approval = paymentApprovalLabel(item.status);
-      var action = item.status === "sentBack"
-        ? "<button class=\"btn btn-ghost member-payment-edit\" type=\"button\" data-member-payment-edit=\"" + escapeHtml(item.id) + "\">Edit</button>"
-        : "—";
-      return "<tr>" +
-        "<td>" + escapeHtml(formatPaymentDate(item.submittedAt)) + "</td>" +
-        "<td>" + escapeHtml(formatPaymentAmount(item.amount)) + "</td>" +
-        "<td class=\"member-payment-notes\">" + sanitizePaymentNotes(item.notes || "") + "</td>" +
-        "<td class=\"member-payment-approval\">" + (approval ? escapeHtml(approval) : "") + "</td>" +
-        "<td class=\"member-payment-action\">" + action + "</td>" +
+      var adminNote = "";
+      if (item.status === "approved" && item.approvalNote) {
+        adminNote = "<p class=\"member-payment-admin-note\">" + escapeHtml(item.approvalNote) + "</p>";
+      }
+      var actions = [];
+      if (item.status === "sentBack" && item.sendBackNote) {
+        actions.push(
+          "<button class=\"member-payment-message-btn\" type=\"button\" data-member-payment-message=\"" + escapeHtml(item.id) + "\" aria-label=\"Ver mensaje del administrador\" title=\"Ver mensaje\">" +
+          "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 6.5h16v11H4v-11Zm0 0 8 6 8-6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\"></path></svg>" +
+          "<span class=\"member-payment-message-label\">Mensaje</span>" +
+          "</button>"
+        );
+      }
+      if (item.proof) {
+        actions.push("<button class=\"btn btn-ghost\" type=\"button\" data-member-payment-view=\"" + encodeURIComponent(item.proof) + "\">Ver foto</button>");
+      }
+      if (item.status === "sentBack") {
+        actions.push("<button class=\"btn btn-ghost member-payment-edit\" type=\"button\" data-member-payment-edit=\"" + escapeHtml(item.id) + "\">Editar</button>");
+      }
+      var action = actions.length ? "<div class=\"member-payment-action-row\">" + actions.join("") + "</div>" : "—";
+      return "<tr class=\"member-payment-row\">" +
+        "<td data-label=\"Fecha\">" + escapeHtml(formatPaymentDate(item.submittedAt)) + "</td>" +
+        "<td data-label=\"Monto\">" + escapeHtml(formatPaymentAmount(item.amount)) + "</td>" +
+        "<td class=\"member-payment-notes\" data-label=\"Notas\">" + sanitizePaymentNotes(item.notes || "") + "</td>" +
+        "<td class=\"member-payment-approval\" data-label=\"Aprobación\">" + (approval ? escapeHtml(approval) : "") + adminNote + "</td>" +
+        "<td class=\"member-payment-action\" data-label=\"Acción\">" + action + "</td>" +
         "</tr>";
     }).join("");
+  }
+
+  function openPaymentMessage(paymentId) {
+    var payment = findPaymentById(currentProfile, paymentId);
+    if (!payment || !payment.sendBackNote) {
+      showError(profileError, "No hay mensaje del administrador.");
+      return;
+    }
+    if (paymentMessageText) paymentMessageText.textContent = payment.sendBackNote;
+    if (paymentMessageDialog && !paymentMessageDialog.open) paymentMessageDialog.showModal();
+  }
+
+  function closePaymentMessage() {
+    if (paymentMessageDialog && paymentMessageDialog.open) paymentMessageDialog.close();
+    if (paymentMessageText) paymentMessageText.textContent = "";
+  }
+
+  function setProofZoom(next) {
+    proofZoomValue = Math.min(4, Math.max(1, Number(next) || 1));
+    if (proofImage) proofImage.style.width = (proofZoomValue * 100) + "%";
+    if (proofZoom) proofZoom.value = String(proofZoomValue);
+  }
+
+  function openProofViewer(src) {
+    if (!proofDialog || !proofImage || !src) return;
+    proofImage.src = src;
+    setProofZoom(1);
+    if (proofStage) {
+      proofStage.scrollLeft = 0;
+      proofStage.scrollTop = 0;
+    }
+    if (!proofDialog.open) proofDialog.showModal();
+  }
+
+  function closeProofViewer() {
+    if (proofDialog && proofDialog.open) proofDialog.close();
+    if (proofImage) proofImage.removeAttribute("src");
+    setProofZoom(1);
   }
 
   function setPaymentPreview(src) {
@@ -676,32 +1058,45 @@
     if (!src) {
       paymentPreview.hidden = true;
       paymentPreview.innerHTML = "";
+      if (paymentPreviewHint) paymentPreviewHint.hidden = true;
       if (paymentDropCopy) paymentDropCopy.hidden = false;
       return;
     }
     paymentPreview.hidden = false;
-    paymentPreview.innerHTML = "<img src=\"" + src + "\" alt=\"Comprobante de pago\">";
+    paymentPreview.innerHTML = "<button class=\"member-payment-preview-btn\" type=\"button\" data-member-payment-preview-open aria-label=\"Ver comprobante ampliado\">" +
+      "<img src=\"" + src + "\" alt=\"Comprobante de pago\">" +
+      "</button>";
+    if (paymentPreviewHint) paymentPreviewHint.hidden = false;
     if (paymentDropCopy) paymentDropCopy.hidden = true;
   }
 
   function resetPaymentForm() {
     paymentDraft = { paymentId: "", dataUrl: "", proof: "" };
-    if (paymentAmount) paymentAmount.value = "";
+    setPaymentAmountValue("");
     if (paymentNotes) paymentNotes.innerHTML = "";
     setPaymentPreview("");
+  }
+
+  function setPaymentSendBackNote(message) {
+    if (!paymentSendBackNote) return;
+    var text = String(message || "").trim();
+    paymentSendBackNote.hidden = !text;
+    paymentSendBackNote.textContent = text ? ("Mensaje del administrador: " + text) : "";
   }
 
   function openPaymentForm(payment) {
     if (!paymentForm) return;
     resetPaymentForm();
+    setPaymentSendBackNote("");
     if (payment) {
       paymentDraft.paymentId = payment.id || "";
       paymentDraft.proof = payment.proof || "";
-      if (paymentAmount) paymentAmount.value = payment.amount || "";
+      setPaymentAmountValue(payment.amount || "");
       if (paymentNotes) paymentNotes.innerHTML = sanitizePaymentNotes(payment.notes || "");
       if (payment.proof) {
         setPaymentPreview("/api/member/payment/proof?file=" + encodeURIComponent(payment.proof));
       }
+      if (payment.status === "sentBack") setPaymentSendBackNote(payment.sendBackNote || "");
     }
     paymentForm.hidden = false;
     paymentForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -728,8 +1123,86 @@
     });
   }
 
+  if (paymentPreview) {
+    paymentPreview.addEventListener("click", function (event) {
+      var open = event.target.closest("[data-member-payment-preview-open]");
+      if (!open) return;
+      var img = open.querySelector("img");
+      if (img && img.src) openProofViewer(img.src);
+    });
+  }
+
+  if (proofDialog) {
+    proofDialog.addEventListener("click", function (event) {
+      if (event.target === proofDialog) closeProofViewer();
+    });
+  }
+  if (proofClose) proofClose.addEventListener("click", closeProofViewer);
+  if (proofZoom) {
+    proofZoom.addEventListener("input", function (event) {
+      setProofZoom(event.target.value);
+    });
+  }
+  if (proofZoomOut) {
+    proofZoomOut.addEventListener("click", function () {
+      setProofZoom(proofZoomValue - 0.25);
+    });
+  }
+  if (proofZoomIn) {
+    proofZoomIn.addEventListener("click", function () {
+      setProofZoom(proofZoomValue + 0.25);
+    });
+  }
+  if (proofStage) {
+    proofStage.addEventListener("pointerdown", function (event) {
+      if (proofZoomValue <= 1) return;
+      proofDrag = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        left: proofStage.scrollLeft,
+        top: proofStage.scrollTop
+      };
+      proofStage.classList.add("is-dragging");
+      try { proofStage.setPointerCapture(event.pointerId); } catch (error) {}
+    });
+    proofStage.addEventListener("pointermove", function (event) {
+      if (!proofDrag || proofDrag.pointerId !== event.pointerId) return;
+      proofStage.scrollLeft = proofDrag.left - (event.clientX - proofDrag.x);
+      proofStage.scrollTop = proofDrag.top - (event.clientY - proofDrag.y);
+    });
+    function endProofDrag(event) {
+      if (!proofDrag || proofDrag.pointerId !== event.pointerId) return;
+      proofDrag = null;
+      proofStage.classList.remove("is-dragging");
+    }
+    proofStage.addEventListener("pointerup", endProofDrag);
+    proofStage.addEventListener("pointercancel", endProofDrag);
+  }
+
+  if (paymentMessageDialog) {
+    paymentMessageDialog.addEventListener("click", function (event) {
+      if (event.target === paymentMessageDialog) closePaymentMessage();
+    });
+  }
+  if (paymentMessageClose) {
+    paymentMessageClose.addEventListener("click", closePaymentMessage);
+  }
+
   if (paymentHistory) {
     paymentHistory.addEventListener("click", function (event) {
+      var view = event.target.closest("[data-member-payment-view]");
+      if (view) {
+        event.preventDefault();
+        openProofViewer("/api/member/payment/proof?file=" + decodeURIComponent(view.getAttribute("data-member-payment-view") || ""));
+        return;
+      }
+      var messageBtn = event.target.closest("[data-member-payment-message]");
+      if (messageBtn) {
+        event.preventDefault();
+        openPaymentMessage(messageBtn.getAttribute("data-member-payment-message"));
+        return;
+      }
       var edit = event.target.closest("[data-member-payment-edit]");
       if (!edit) return;
       event.preventDefault();
@@ -800,10 +1273,35 @@
     });
   }
 
+  if (paymentAmount) {
+    paymentAmount.addEventListener("input", function () {
+      var start = paymentAmount.selectionStart;
+      var before = paymentAmount.value;
+      var digitsBeforeCursor = paymentAmountDigits(before.slice(0, start)).length;
+      setPaymentAmountValue(before);
+      var formatted = paymentAmount.value;
+      var nextPos = formatted.length;
+      var seen = 0;
+      for (var i = 0; i < formatted.length; i += 1) {
+        if (/\d/.test(formatted.charAt(i))) {
+          seen += 1;
+          if (seen >= digitsBeforeCursor) {
+            nextPos = i + 1;
+            break;
+          }
+        }
+      }
+      try { paymentAmount.setSelectionRange(nextPos, nextPos); } catch (error) {}
+    });
+    paymentAmount.addEventListener("blur", function () {
+      setPaymentAmountValue(paymentAmount.value);
+    });
+  }
+
   if (paymentSubmit) {
     paymentSubmit.addEventListener("click", function () {
       showError(profileError, "");
-      var amount = String(paymentAmount && paymentAmount.value || "").replace(/[^\d]/g, "");
+      var amount = paymentAmountDigits(paymentAmount && paymentAmount.value || "");
       var notes = sanitizePaymentNotes(paymentNotes && paymentNotes.innerHTML || "");
       if (!amount) {
         showError(profileError, "Escribe el monto del pago.");

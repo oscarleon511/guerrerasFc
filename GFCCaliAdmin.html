@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css?v=57">
-  <link rel="stylesheet" href="css/admin.css?v=102">
+  <link rel="stylesheet" href="css/admin.css?v=104">
 </head>
 <body class="admin-body">
   <div class="admin-laptop-only">
@@ -134,7 +134,10 @@
     <form id="player-info-form" method="post" action="/GFCCaliAdmin" novalidate>
       <div class="player-info-heading">
         <h2 id="player-info-title">Jugadora</h2>
-        <span id="player-info-badge" class="status-pill" hidden></span>
+        <div class="player-info-heading-tools">
+          <span id="player-info-badge" class="status-pill" hidden></span>
+          <button class="btn btn-ghost player-info-expand" type="button" id="toggle-player-info-size" aria-expanded="false" title="Ampliar ficha">Ampliar</button>
+        </div>
       </div>
       <div class="player-info-scroll">
         <p class="field-hint">La mensualidad se cobra durante 5 días a partir del vencimiento, cada mes. Si el día es el 1, el pago corresponde del 1 al 5. Pasados esos días, sin un pago recibido, el estado se muestra como Activa (tarde).</p>
@@ -277,6 +280,6 @@
     </div>
   </dialog>
 
-  <script src="js/admin.js?v=108"></script>
+  <script src="js/admin.js?v=112"></script>
 </body>
 </html>

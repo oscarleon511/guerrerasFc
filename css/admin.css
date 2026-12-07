@@ -1339,6 +1339,11 @@ dialog.player-info-dialog {
   max-height: calc(100vh - 2rem);
   height: fit-content;
   overflow: visible;
+  transition: width 160ms ease;
+}
+
+dialog.player-info-dialog.is-expanded {
+  width: min(88rem, calc(100vw - 2rem));
 }
 
 .player-info-dialog form { margin: 0; }
@@ -1357,10 +1362,23 @@ dialog.player-info-dialog {
   min-width: 0;
 }
 
+.player-info-heading-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex: 0 0 auto;
+}
+
 .player-info-heading .status-pill {
   flex: 0 0 auto;
   font-size: 0.82rem;
   padding: 0.22rem 0.65rem;
+}
+
+.player-info-expand {
+  min-height: 2.2rem;
+  padding: 0.25rem 0.75rem;
+  white-space: nowrap;
 }
 
 .player-info-scroll {
@@ -1628,7 +1646,18 @@ dialog.notes-dialog {
 .payment-table tr:last-child td { border-bottom: 0; }
 
 .payment-notes-cell {
-  min-width: 12rem;
+  min-width: 14rem;
+  max-width: 28rem;
+}
+
+.player-info-dialog.is-expanded .payment-notes-cell {
+  min-width: 22rem;
+  max-width: 36rem;
+}
+
+.player-info-dialog.is-expanded .payment-grid thead th:last-child,
+.player-info-dialog.is-expanded .payment-table td:last-child {
+  min-width: 15rem;
 }
 
 .payment-proof {
@@ -1683,22 +1712,74 @@ dialog.notes-dialog {
 
 .payment-actions {
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  min-width: 7.5rem;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.45rem;
+  min-width: 0;
 }
 
 .payment-actions .btn {
-  width: 100%;
+  flex: 1 1 7.5rem;
+  min-width: 7.5rem;
+  min-height: 2.4rem;
+  width: auto;
+  justify-content: center;
+  text-align: center;
 }
 
 .payment-approve-panel {
-  min-width: 12rem;
-  max-width: 16rem;
+  min-width: 14rem;
+  max-width: 22rem;
+}
+
+.player-info-dialog.is-expanded .payment-approve-panel {
+  max-width: 28rem;
 }
 
 .payment-approve-field {
   margin: 0 0 0.45rem;
+}
+
+.payment-send-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.payment-send-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.payment-send-btn {
+  flex: 0 0 auto;
+  width: 2.35rem;
+  height: 2.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--teal-ink);
+  border-radius: 0.45rem;
+  background: var(--teal-ink);
+  color: var(--white);
+  cursor: pointer;
+}
+
+.payment-send-btn svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.payment-send-btn:hover,
+.payment-send-btn:focus-visible {
+  background: var(--teal);
+  border-color: var(--teal);
+}
+
+.payment-send-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .payment-approve-field input {
@@ -1708,9 +1789,13 @@ dialog.notes-dialog {
 .payment-status-block {
   display: grid;
   gap: 0.35rem;
+  align-content: start;
 }
 
 .payment-status-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.4rem;
   color: var(--slate);
   font-weight: 700;
   font-size: 0.86rem;

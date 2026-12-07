@@ -6472,6 +6472,25 @@
     });
   }
 
+  function setPlayerInfoExpanded(expanded) {
+    var dialog = document.getElementById("player-info-dialog");
+    var toggle = document.getElementById("toggle-player-info-size");
+    var on = expanded === true;
+    if (dialog) dialog.classList.toggle("is-expanded", on);
+    if (toggle) {
+      toggle.setAttribute("aria-expanded", on ? "true" : "false");
+      toggle.textContent = on ? "Reducir" : "Ampliar";
+      toggle.title = on ? "Reducir ficha" : "Ampliar ficha";
+    }
+    try { sessionStorage.setItem("gfc-player-info-expanded", on ? "1" : "0"); } catch (error) {}
+  }
+
+  function restorePlayerInfoExpanded() {
+    var stored = "";
+    try { stored = sessionStorage.getItem("gfc-player-info-expanded") || ""; } catch (error) {}
+    setPlayerInfoExpanded(stored === "1");
+  }
+
   function openPlayerInfo(id) {
     var item = players.filter(function (player) { return player.id === id; })[0];
     if (!item) return;
@@ -6540,6 +6559,7 @@
     paintStatusHint();
     bindInfoSections();
     var dialog = document.getElementById("player-info-dialog");
+    restorePlayerInfoExpanded();
     if (!dialog.open) dialog.showModal();
     syncGoalkeeperFields(dialog);
     loadMemberPassState(item.id);
@@ -6631,7 +6651,7 @@
         if (amountHay.indexOf(amountQuery) === -1) return false;
       }
       if (notesQuery) {
-        var notesHay = foldText(notesText(payment.notes || "") + " " + String(payment.approvalNote || ""));
+        var notesHay = foldText(notesText(payment.notes || "") + " " + String(payment.approvalNote || "") + " " + String(payment.sendBackNote || ""));
         if (notesHay.indexOf(notesQuery) === -1) return false;
       }
       return true;
@@ -6652,12 +6672,29 @@
         "<div class=\"payment-actions\">" +
         "<button class=\"btn\" type=\"button\" data-payment-approve-confirm=\"" + escapeHtml(payment.id) + "\">Confirm</button>" +
         "<button class=\"btn btn-ghost\" type=\"button\" data-payment-approve-cancel=\"" + escapeHtml(payment.id) + "\">Cancel</button>" +
+        "</div></div>" +
+        "<div class=\"payment-approve-panel\" data-payment-send-back-panel=\"" + escapeHtml(payment.id) + "\" hidden>" +
+        "<label class=\"field payment-approve-field\">Mensaje para la jugadora" +
+        "<span class=\"payment-send-row\">" +
+        "<input type=\"text\" maxlength=\"200\" data-payment-send-back-note=\"" + escapeHtml(payment.id) + "\" placeholder=\"Ej. El monto no coincide con el comprobante\">" +
+        "<button class=\"payment-send-btn\" type=\"button\" data-payment-send-back-confirm=\"" + escapeHtml(payment.id) + "\" aria-label=\"Enviar mensaje y devolver pago\" title=\"Enviar\">" +
+        "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3.4 11.2 20.2 3.7c.7-.3 1.4.4 1.1 1.1L13.8 21c-.3.7-1.3.6-1.5-.2l-1.7-6.1-6.1-1.7c-.8-.2-.9-1.2-.2-1.5Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\"></path></svg>" +
+        "</button></span></label>" +
+        "<div class=\"payment-actions\">" +
+        "<button class=\"btn btn-ghost\" type=\"button\" data-payment-send-back-cancel=\"" + escapeHtml(payment.id) + "\">Cancel</button>" +
         "</div></div>";
     } else if (payment.status === "approved") {
       actions = "<div class=\"payment-status-block\">" +
         "<span class=\"payment-status-label\">Approved</span>" +
         (payment.approvalNote
           ? "<p class=\"payment-approval-note\">" + escapeHtml(payment.approvalNote) + "</p>"
+          : "") +
+        "</div>";
+    } else if (payment.status === "sentBack") {
+      actions = "<div class=\"payment-status-block\">" +
+        "<span class=\"payment-status-label\">Sent back</span>" +
+        (payment.sendBackNote
+          ? "<p class=\"payment-approval-note\">" + escapeHtml(payment.sendBackNote) + "</p>"
           : "") +
         "</div>";
     } else {
@@ -6870,7 +6907,9 @@
       var approveId = approvePayment.getAttribute("data-payment-approve");
       var actions = infoDialog.querySelector("[data-payment-actions=\"" + approveId + "\"]");
       var panel = infoDialog.querySelector("[data-payment-approve-panel=\"" + approveId + "\"]");
+      var sendBackPanelHide = infoDialog.querySelector("[data-payment-send-back-panel=\"" + approveId + "\"]");
       var noteInput = infoDialog.querySelector("[data-payment-approve-note=\"" + approveId + "\"]");
+      if (sendBackPanelHide) sendBackPanelHide.hidden = true;
       if (actions) actions.hidden = true;
       if (panel) panel.hidden = false;
       if (noteInput) {
@@ -6917,7 +6956,8 @@
           return;
         }
         players = result.data.players || players;
-        setStatus("Pago aprobado.");
+        paintRosterRows();
+        setStatus("Pago aprobado. Estado actualizado a Activa.");
         openPlayerInfo(infoDraft.id);
       }).catch(function () {
         approveConfirm.disabled = false;
@@ -6929,19 +6969,62 @@
     if (sendBackPayment && infoDraft) {
       event.preventDefault();
       var sendBackId = sendBackPayment.getAttribute("data-payment-send-back");
-      sendBackPayment.disabled = true;
+      var sendBackActions = infoDialog.querySelector("[data-payment-actions=\"" + sendBackId + "\"]");
+      var sendBackPanel = infoDialog.querySelector("[data-payment-send-back-panel=\"" + sendBackId + "\"]");
+      var approvePanelHide = infoDialog.querySelector("[data-payment-approve-panel=\"" + sendBackId + "\"]");
+      var sendBackNoteInput = infoDialog.querySelector("[data-payment-send-back-note=\"" + sendBackId + "\"]");
+      if (approvePanelHide) approvePanelHide.hidden = true;
+      if (sendBackActions) sendBackActions.hidden = true;
+      if (sendBackPanel) sendBackPanel.hidden = false;
+      if (sendBackNoteInput) {
+        sendBackNoteInput.focus();
+        sendBackNoteInput.select();
+      }
+      infoStatus("Escribe el mensaje para la jugadora y confirma.");
+      return;
+    }
+    var sendBackCancel = event.target.closest("[data-payment-send-back-cancel]");
+    if (sendBackCancel && infoDraft) {
+      event.preventDefault();
+      var sendBackCancelId = sendBackCancel.getAttribute("data-payment-send-back-cancel");
+      var sendBackCancelActions = infoDialog.querySelector("[data-payment-actions=\"" + sendBackCancelId + "\"]");
+      var sendBackCancelPanel = infoDialog.querySelector("[data-payment-send-back-panel=\"" + sendBackCancelId + "\"]");
+      var sendBackCancelNote = infoDialog.querySelector("[data-payment-send-back-note=\"" + sendBackCancelId + "\"]");
+      if (sendBackCancelPanel) sendBackCancelPanel.hidden = true;
+      if (sendBackCancelActions) sendBackCancelActions.hidden = false;
+      if (sendBackCancelNote) sendBackCancelNote.value = "";
+      infoStatus("");
+      return;
+    }
+    var sendBackConfirm = event.target.closest("[data-payment-send-back-confirm]");
+    if (sendBackConfirm && infoDraft) {
+      event.preventDefault();
+      var sendBackConfirmId = sendBackConfirm.getAttribute("data-payment-send-back-confirm");
+      var sendBackConfirmNote = infoDialog.querySelector("[data-payment-send-back-note=\"" + sendBackConfirmId + "\"]");
+      var sendBackNote = String(sendBackConfirmNote && sendBackConfirmNote.value || "").trim();
+      if (!sendBackNote) {
+        infoStatus("Escribe el mensaje para la jugadora.");
+        if (sendBackConfirmNote) sendBackConfirmNote.focus();
+        return;
+      }
+      sendBackConfirm.disabled = true;
       infoStatus("Devolviendo pago…");
-      api("/api/admin/roster/payment/send-back", "POST", { id: infoDraft.id, paymentId: sendBackId }).then(function (result) {
+      api("/api/admin/roster/payment/send-back", "POST", {
+        id: infoDraft.id,
+        paymentId: sendBackConfirmId,
+        sendBackNote: sendBackNote
+      }).then(function (result) {
         if (!result.ok) {
-          sendBackPayment.disabled = false;
+          sendBackConfirm.disabled = false;
           infoStatus((result.data && result.data.error) || "No se pudo devolver el pago.");
           return;
         }
         players = result.data.players || players;
-        setStatus("Pago devuelto a la jugadora.");
+        paintRosterRows();
+        setStatus("Pago devuelto. Estado actualizado a Activa (tarde).");
         openPlayerInfo(infoDraft.id);
       }).catch(function () {
-        sendBackPayment.disabled = false;
+        sendBackConfirm.disabled = false;
         infoStatus("No se pudo devolver el pago.");
       });
       return;
@@ -7286,6 +7369,13 @@
     infoDraft = null;
     infoDialog.close();
   });
+  var togglePlayerInfoSize = document.getElementById("toggle-player-info-size");
+  if (togglePlayerInfoSize) {
+    togglePlayerInfoSize.addEventListener("click", function () {
+      var expanded = !(infoDialog && infoDialog.classList.contains("is-expanded"));
+      setPlayerInfoExpanded(expanded);
+    });
+  }
   infoDialog.addEventListener("click", function (event) {
     if (event.target.closest("[data-generate-member-password]")) {
       event.preventDefault();
