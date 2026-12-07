@@ -58,6 +58,7 @@
   var paymentCancel = document.querySelector("[data-member-payment-cancel]");
   var paymentHistory = document.querySelector("[data-member-payment-history]");
   var paymentSectionAlert = document.querySelector("[data-member-payment-alert]");
+  var paymentFormError = document.querySelector("[data-member-payment-error]");
   var paymentSendBackNote = document.querySelector("[data-member-payment-sendback]");
   var paymentMessageDialog = document.querySelector("[data-member-payment-message-dialog]");
   var paymentMessageText = document.querySelector("[data-member-payment-message-text]");
@@ -933,13 +934,26 @@
   function paintPaymentButton(profile) {
     if (!paymentOpen) return;
     var blocked = hasPendingPayment(profile);
-    paymentOpen.disabled = blocked;
+    paymentOpen.disabled = false;
+    paymentOpen.classList.toggle("is-payment-blocked", blocked);
     paymentOpen.setAttribute("aria-disabled", blocked ? "true" : "false");
     if (blocked) {
       paymentOpen.setAttribute("title", "Tu pago está en revisión.");
     } else {
       paymentOpen.removeAttribute("title");
     }
+  }
+
+  function openPaymentSection() {
+    var section = document.querySelector('[data-member-section="payment"]');
+    if (!section) return;
+    section.open = true;
+    try {
+      var key = "gfc-member-sections";
+      var saved = JSON.parse(localStorage.getItem(key) || "{}") || {};
+      saved.payment = true;
+      localStorage.setItem(key, JSON.stringify(saved));
+    } catch (error) {}
   }
 
   function findPaymentById(profile, paymentId) {
@@ -1075,6 +1089,8 @@
     setPaymentAmountValue("");
     if (paymentNotes) paymentNotes.innerHTML = "";
     setPaymentPreview("");
+    showError(paymentFormError, "");
+    if (paymentDrop) paymentDrop.classList.remove("is-invalid");
   }
 
   function setPaymentSendBackNote(message) {
@@ -1098,27 +1114,39 @@
       }
       if (payment.status === "sentBack") setPaymentSendBackNote(payment.sendBackNote || "");
     }
+    openPaymentSection();
     paymentForm.hidden = false;
-    paymentForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    window.setTimeout(function () {
+      paymentForm.scrollIntoView({ behavior: "smooth", block: "start" });
+      var amountField = document.querySelector("[data-member-payment-amount]");
+      if (amountField && !paymentForm.hidden) {
+        try { amountField.focus({ preventScroll: true }); } catch (error) {}
+      }
+    }, 50);
   }
 
   function acceptPaymentFile(file) {
     if (!file) return;
     showError(profileError, "");
+    showPaymentFormError("");
+    if (paymentDrop) paymentDrop.classList.remove("is-invalid");
     readFileAsDataUrl(file).then(function (data) {
       paymentDraft.dataUrl = data;
       setPaymentPreview(data);
     }).catch(function () {
-      showError(profileError, "La foto del pago no se pudo leer.");
+      showPaymentFormError("La foto del pago no se pudo leer.");
     });
   }
 
   if (paymentOpen) {
     paymentOpen.addEventListener("click", function () {
       if (hasPendingPayment(currentProfile)) {
-        showError(profileError, "Tu pago está en revisión.");
+        openPaymentSection();
+        showError(profileError, "Tu pago está en revisión. Espera la aprobación o edita un pago devuelto desde Pagos.");
+        if (profileError) profileError.scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
+      showError(profileError, "");
       openPaymentForm(editablePayment(currentProfile));
     });
   }
@@ -1298,23 +1326,33 @@
     });
   }
 
+  function showPaymentFormError(message) {
+    showError(paymentFormError, message);
+    if (message && paymentFormError) {
+      paymentFormError.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+
   if (paymentSubmit) {
     paymentSubmit.addEventListener("click", function () {
       showError(profileError, "");
+      showPaymentFormError("");
       var amount = paymentAmountDigits(paymentAmount && paymentAmount.value || "");
       var notes = sanitizePaymentNotes(paymentNotes && paymentNotes.innerHTML || "");
+      if (!paymentDraft.dataUrl && !paymentDraft.proof) {
+        showPaymentFormError("Sube o toma una foto del comprobante, indica el monto y una nota breve");
+        if (paymentDrop) paymentDrop.classList.add("is-invalid");
+        return;
+      }
+      if (paymentDrop) paymentDrop.classList.remove("is-invalid");
       if (!amount) {
-        showError(profileError, "Escribe el monto del pago.");
+        showPaymentFormError("Escribe el monto del pago.");
         if (paymentAmount) paymentAmount.focus();
         return;
       }
       if (!notesPlain(notes)) {
-        showError(profileError, "Escribe una nota breve del pago.");
+        showPaymentFormError("Escribe una nota breve del pago.");
         if (paymentNotes) paymentNotes.focus();
-        return;
-      }
-      if (!paymentDraft.dataUrl && !paymentDraft.proof) {
-        showError(profileError, "Sube o toma una foto del pago.");
         return;
       }
       showStatus("Enviando pago…");
@@ -1328,7 +1366,7 @@
         paymentSubmit.disabled = false;
         if (!result.ok) {
           showStatus("");
-          showError(profileError, result.data.error || "No se pudo enviar el pago.");
+          showPaymentFormError(result.data.error || "No se pudo enviar el pago.");
           return;
         }
         fillProfile(result.data.profile || {});
@@ -1338,7 +1376,7 @@
       }).catch(function () {
         paymentSubmit.disabled = false;
         showStatus("");
-        showError(profileError, "No se pudo enviar el pago.");
+        showPaymentFormError("No se pudo enviar el pago.");
       });
     });
   }

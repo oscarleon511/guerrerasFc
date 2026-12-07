@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css?v=57">
-  <link rel="stylesheet" href="css/admin.css?v=104">
+  <link rel="stylesheet" href="css/admin.css?v=108">
 </head>
 <body class="admin-body">
   <div class="admin-laptop-only">
@@ -99,6 +99,25 @@
     <div class="admin-actions">
       <button class="btn btn-danger" type="button" id="confirm-delete-player">Eliminar</button>
       <button class="btn btn-ghost" type="button" id="cancel-delete-player">Cancelar</button>
+    </div>
+  </dialog>
+
+  <dialog id="register-player-dialog" class="password-dialog register-player-dialog" aria-labelledby="register-player-title">
+    <h2 id="register-player-title">Registrar jugadora</h2>
+    <p id="register-player-lead" class="field-hint">Se generó una contraseña temporal de 24 horas para que complete su registro y pago en Members.</p>
+    <div class="register-player-summary">
+      <p><strong>Jugadora:</strong> <span data-register-name>—</span></p>
+      <p><strong>Documento:</strong> <span data-register-document>—</span></p>
+      <p><strong>Contraseña:</strong> <code data-register-password>—</code></p>
+      <p><strong>Válida hasta:</strong> <span data-register-expires>—</span></p>
+    </div>
+    <label class="field-label" for="register-player-message">Mensaje de WhatsApp</label>
+    <textarea id="register-player-message" data-register-message rows="12" spellcheck="true" aria-label="Plantilla del mensaje de WhatsApp"></textarea>
+    <p id="register-player-status" class="player-info-status" role="status"></p>
+    <div class="admin-actions">
+      <button class="btn" type="button" id="copy-register-message">Copiar mensaje</button>
+      <a class="btn btn-ghost" id="open-register-whatsapp" href="#" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
+      <button class="btn btn-ghost" type="button" id="close-register-player">Cerrar</button>
     </div>
   </dialog>
 
@@ -280,6 +299,6 @@
     </div>
   </dialog>
 
-  <script src="js/admin.js?v=112"></script>
+  <script src="js/admin.js?v=117"></script>
 </body>
 </html>

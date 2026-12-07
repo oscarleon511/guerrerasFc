@@ -500,5 +500,57 @@
     "notes": "",
     "photos": [],
     "payments": []
+  },
+  {
+    "id": "r-mxcpx0yl",
+    "name": "Maia",
+    "nickname": "La nena",
+    "shirtNumber": "",
+    "shirtSize": "L",
+    "shortSize": "L",
+    "shoeSize": "9",
+    "position": "",
+    "age": 18,
+    "birthdate": "2008-11-25",
+    "country": "Canada",
+    "city": "Ottawa",
+    "phone": "123-456-7890",
+    "documentId": "111-222-333",
+    "sede": "Guerreras Sur 1",
+    "category": "",
+    "extra": "",
+    "status": "active",
+    "addedOn": "2026-12-06",
+    "paymentDue": "",
+    "paidOn": "2026-12-06",
+    "pac": "",
+    "sho": "",
+    "pas": "",
+    "dri": "",
+    "def": "",
+    "phy": "",
+    "gk": "",
+    "gkPositioning": "",
+    "gkReflexes": "",
+    "gkDiving": "",
+    "gkHandling": "",
+    "gkKicking": "",
+    "gkSpeed": "",
+    "notes": "",
+    "photos": [
+      "e07225e3a6c219c8.jpg"
+    ],
+    "payments": [
+      {
+        "id": "pay-6e4b8893c4dd6796",
+        "submittedAt": "2026-12-07T04:00:07.504Z",
+        "amount": "89000",
+        "notes": "Monto de pago hecho y quiero ser parte de la sede sur&nbsp;",
+        "proof": "0ef8d9ec2802b60c.jpg",
+        "status": "approved",
+        "approvalNote": "Jugadora nueva aprovada",
+        "sendBackNote": ""
+      }
+    ]
   }
 ]

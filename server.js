@@ -920,6 +920,7 @@ function syncMemberAuth(players) {
 }
 
 const MEMBER_TEMP_MS = 2 * 60 * 60 * 1000;
+const MEMBER_REGISTER_TEMP_MS = 24 * 60 * 60 * 1000;
 const MEMBER_PASS_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
 function generateMemberPassword() {
@@ -1005,9 +1006,10 @@ function setMemberPasswordRecord(playerId, password, options) {
     p: SCRYPT.p
   };
   if (opts.temporary) {
+    const ttl = Number(opts.ttlMs);
     record.temp = true;
     record.tempPlain = pass;
-    record.expiresAt = Date.now() + MEMBER_TEMP_MS;
+    record.expiresAt = Date.now() + (Number.isFinite(ttl) && ttl > 0 ? ttl : MEMBER_TEMP_MS);
   } else {
     record.changedByMember = true;
     record.changedAt = new Date().toISOString();
@@ -1024,8 +1026,12 @@ function setMemberPasswordRecord(playerId, password, options) {
   };
 }
 
-function generateMemberPasswordRecord(playerId) {
-  return setMemberPasswordRecord(playerId, generateMemberPassword(), { temporary: true });
+function generateMemberPasswordRecord(playerId, options) {
+  const opts = options && typeof options === "object" ? options : {};
+  return setMemberPasswordRecord(playerId, generateMemberPassword(), {
+    temporary: true,
+    ttlMs: opts.register === true ? MEMBER_REGISTER_TEMP_MS : opts.ttlMs
+  });
 }
 
 function revealMemberPassword(playerId) {
@@ -1500,6 +1506,12 @@ function parsedImport(body) {
     return Object.assign({ id: "r-" + crypto.randomBytes(6).toString("hex") }, row, { addedOn: addedOn });
   }));
   if (!incoming) return { error: "Revisa los datos del archivo." };
+  const missingDocument = incoming.find(function (item) {
+    return !cleanText(item && item.documentId, 40);
+  });
+  if (missingDocument) {
+    return { error: "Cada jugadora del archivo debe tener documento." };
+  }
   return { incoming: incoming };
 }
 
@@ -2449,7 +2461,7 @@ async function handleApi(req, res, pathname) {
       if (editing && editing.proof && editing.proof !== filename) unlinkPaymentProof(member.playerId, editing.proof);
       proof = filename;
     }
-    if (!proof) return sendJson(res, 400, { error: "Sube o toma una foto del pago." });
+    if (!proof) return sendJson(res, 400, { error: "Sube o toma una foto del comprobante, indica el monto y una nota breve" });
     const entry = {
       id: editing ? editing.id : ("pay-" + crypto.randomBytes(8).toString("hex")),
       submittedAt: new Date().toISOString(),
@@ -2944,10 +2956,14 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 400, { error: "Primero escribe el documento de la jugadora para que pueda entrar a Members." });
     }
     if (incomingDocument) writeJson(ROSTER_FILE, roster);
-    const result = generateMemberPasswordRecord(id);
+    const register = body.register === true;
+    const result = generateMemberPasswordRecord(id, { register: register });
     if (result.error) return sendJson(res, 400, { error: result.error });
     memberLoginAttempts.clear();
-    return sendJson(res, 200, result);
+    return sendJson(res, 200, Object.assign({}, result, {
+      register: register,
+      hours: register ? 24 : 2
+    }));
   }
   if (req.method === "GET" && pathname === "/api/admin/roster/photo") {
     const query = new URL(req.url, "http://127.0.0.1").searchParams;
@@ -3058,6 +3074,14 @@ async function handleApi(req, res, pathname) {
     const body = await readBody(req, 1000000);
     const players = validRoster(body.players);
     if (!players) return sendJson(res, 400, { error: "Revisa los datos de la jugadora." });
+    const previous = storedRoster();
+    const previousIds = new Set(previous.map(function (item) { return item && item.id; }));
+    const missingDocument = players.find(function (item) {
+      return !previousIds.has(item.id) && !cleanText(item.documentId, 40);
+    });
+    if (missingDocument) {
+      return sendJson(res, 400, { error: "Escribe el documento de la jugadora." });
+    }
     writeJson(ROSTER_FILE, players);
     syncRosterPhotos(players);
     syncMemberAuth(players);

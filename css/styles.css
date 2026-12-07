@@ -2931,8 +2931,17 @@ form.join-card .join-actions { position: sticky; bottom: 0; }
   background: var(--ice);
 }
 
+.member-photo-drop.is-invalid {
+  border-color: #8f2d2d;
+  background: #fff5f5;
+}
+
 .member-photo-drop.is-full {
   opacity: 0.72;
+}
+
+.member-payment-panel .form-error {
+  margin: 0.55rem 0 0.75rem;
 }
 
 .member-photo-drop p { margin: 0 0 0.45rem; }
@@ -3134,6 +3143,10 @@ form.join-card .join-actions { position: sticky; bottom: 0; }
   flex-wrap: wrap;
   gap: 0.75rem;
   align-items: center;
+}
+
+.member-actions .btn.is-payment-blocked {
+  opacity: 0.72;
 }
 
 .password-field {
@@ -3585,6 +3598,10 @@ form.join-card .join-actions { position: sticky; bottom: 0; }
 
   .member-vip-wrap .btn {
     width: 100%;
+  }
+
+  .member-actions {
+    padding-bottom: 4.5rem;
   }
 
   .member-vip-hint {

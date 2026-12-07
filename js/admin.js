@@ -84,6 +84,8 @@
   var eventNoteLimit = 10000;
   var editingPlayer = "";
   var rosterOpen = false;
+  var rosterExpanded = false;
+  try { rosterExpanded = sessionStorage.getItem("gfc-roster-add-expanded") === "1"; } catch (error) { rosterExpanded = false; }
   var playerDraft = null;
   var collapseAddForm = false;
   var selectedPlayers = {};
@@ -1426,7 +1428,7 @@
       "<label class=\"field\">País<input name=\"country\" maxlength=\"60\" value=\"" + val("country") + "\"></label>" +
       "<label class=\"field\">Ciudad<input name=\"city\" maxlength=\"80\" value=\"" + val("city") + "\"></label>" +
       "<label class=\"field\">Teléfono<input name=\"phone\" type=\"tel\" maxlength=\"40\" value=\"" + val("phone") + "\"></label>" +
-      "<label class=\"field\">Documento<input name=\"documentId\" type=\"text\" maxlength=\"40\" spellcheck=\"false\" autocomplete=\"off\" value=\"" + val("documentId") + "\"></label>" +
+      "<label class=\"field\"><span>Documento<span class=\"field-required\" aria-hidden=\"true\">*</span></span><input name=\"documentId\" type=\"text\" maxlength=\"40\" spellcheck=\"false\" autocomplete=\"off\" required value=\"" + val("documentId") + "\"></label>" +
       "<label class=\"field\">Sede de entrenamiento<select name=\"sede\">" + selectOptions(sedes, draft.sede || "") + "</select></label>" +
       "<label class=\"field\">Categoría<select name=\"category\">" + selectOptions(categories, draft.category || "") + "</select></label>" +
       "<label class=\"field\">Categorías adicionales<select name=\"extra\">" + selectOptions(extras, draft.extra || "") + "</select></label>" +
@@ -1470,7 +1472,7 @@
     if (key === "notes") return "<span class=\"notes-preview\">" + escapeHtml(notesText(item.notes) || "Sin notas") + "</span>";
     if (key === "photos") return cellHtml(item, "photos");
     var max = key === "name" ? 80 : key === "nickname" || key === "phone" || key === "documentId" ? 40 : key === "country" ? 60 : key === "shirtNumber" || key === "shirtSize" || key === "shortSize" || key === "shoeSize" ? 10 : 80;
-    var required = key === "name" ? " required" : "";
+    var required = key === "name" || key === "documentId" ? " required" : "";
     return "<input class=\"roster-cell\" data-field=\"" + key + "\" type=\"" + (key === "phone" ? "tel" : "text") + "\" maxlength=\"" + max + "\"" + required + " value=\"" + escapeHtml(value) + "\">";
   }
 
@@ -1701,9 +1703,12 @@
         return "<td" + (classes.length ? " class=\"" + classes.join(" ") + "\"" : "") + (marked ? " title=\"Nombre y edad repetidos\"" : "") + notes + ">" + content + "</td>";
       }).join("");
       var photoCount = Array.isArray(item.photos) ? item.photos.length : 0;
+      var registerBtn = effectiveStatus(item) === "pending"
+        ? "<button class=\"btn\" type=\"button\" data-register-player=\"" + escapeHtml(item.id) + "\">Registrar</button>"
+        : "";
       var actions = editing
         ? "<button class=\"btn\" type=\"button\" data-save-player=\"" + escapeHtml(item.id) + "\">Guardar</button><button class=\"btn btn-ghost\" type=\"button\" data-cancel-edit>Cancelar</button>"
-        : "<button class=\"btn btn-ghost\" type=\"button\" data-info-player=\"" + escapeHtml(item.id) + "\"" + (photoCount ? " title=\"" + photoCount + (photoCount === 1 ? " foto guardada" : " fotos guardadas") + "\"" : "") + ">Info" + (photoCount ? " (" + photoCount + ")" : "") + "</button><button class=\"btn btn-ghost\" type=\"button\" data-edit-player=\"" + escapeHtml(item.id) + "\">Editar</button><button class=\"btn btn-ghost\" type=\"button\" data-delete-player=\"" + escapeHtml(item.id) + "\">Quitar</button>";
+        : registerBtn + "<button class=\"btn btn-ghost\" type=\"button\" data-info-player=\"" + escapeHtml(item.id) + "\"" + (photoCount ? " title=\"" + photoCount + (photoCount === 1 ? " foto guardada" : " fotos guardadas") + "\"" : "") + ">Info" + (photoCount ? " (" + photoCount + ")" : "") + "</button><button class=\"btn btn-ghost\" type=\"button\" data-edit-player=\"" + escapeHtml(item.id) + "\">Editar</button><button class=\"btn btn-ghost\" type=\"button\" data-delete-player=\"" + escapeHtml(item.id) + "\">Quitar</button>";
       var check = rosterViewOnly() ? "" : "<td class=\"roster-check\"><input type=\"checkbox\" data-select-player=\"" + escapeHtml(item.id) + "\" aria-label=\"Seleccionar a " + escapeHtml(item.name) + "\"" + (selected ? " checked" : "") + "></td>";
       var actionCell = rosterViewOnly() ? "" : "<td class=\"roster-actions\">" + actions + "</td>";
       return "<tr" + (classes.length ? " class=\"" + classes.join(" ") + "\"" : "") + ">" + check + cells + actionCell + "</tr>";
@@ -1815,11 +1820,27 @@
     return node.closest("th[data-column], #roster-column-list li[data-column]");
   }
 
+  function setRosterExpanded(expanded) {
+    rosterExpanded = expanded === true;
+    var layout = document.querySelector(".roster-layout:not(.is-squad)");
+    var toggle = document.getElementById("roster-expand");
+    if (layout) layout.classList.toggle("is-expanded", rosterOpen && rosterExpanded);
+    if (toggle) {
+      toggle.hidden = !rosterOpen;
+      toggle.setAttribute("aria-expanded", rosterExpanded ? "true" : "false");
+      toggle.textContent = rosterExpanded ? "Reducir" : "Ampliar";
+      toggle.title = rosterExpanded ? "Reducir formulario" : "Ampliar formulario";
+    }
+    try { sessionStorage.setItem("gfc-roster-add-expanded", rosterExpanded ? "1" : "0"); } catch (error) {}
+  }
+
   function playersPanel() {
     var rows = visiblePlayers();
     var emptyText = !players.length ? "No hay jugadoras." : "Ninguna jugadora coincide con el filtro.";
     var emptyHidden = rows.length ? " hidden" : "";
-    return "<section class=\"roster-layout" + (rosterOpen ? " is-open" : "") + "\"><div class=\"roster-side panel-card\"><button type=\"button\" class=\"roster-toggle\" id=\"roster-toggle\" aria-expanded=\"" + (rosterOpen ? "true" : "false") + "\" aria-controls=\"roster-body\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 9l6 6 6-6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path></svg>Agregar jugadora</button><div id=\"roster-body\"" + (rosterOpen ? "" : " hidden") + "><p>La plantilla pública con fotos no cambia.</p>" + playerForm() + "<div class=\"drop-zone\" id=\"roster-drop\"><p>Suelta el Excel aquí o elige un archivo.</p><div class=\"admin-actions\"><label class=\"btn\" for=\"roster-file\">Elegir Excel</label><a class=\"btn btn-ghost\" href=\"/api/admin/roster/template\">Descargar plantilla</a></div><input id=\"roster-file\" type=\"file\" accept=\".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\" hidden></div></div></div><div class=\"roster-grid panel-card\"><div class=\"roster-toolbar\"><p>Las celdas en rojo repiten el mismo nombre completo y la misma edad.</p><div class=\"roster-toolbar-actions\"><a class=\"btn btn-ghost\" href=\"/api/admin/roster/report\">Generar reporte</a><button class=\"btn btn-danger\" type=\"button\" id=\"bulk-delete\" disabled>Eliminar seleccionadas</button></div></div><div class=\"roster-board\"><div class=\"roster-frame\"><div class=\"roster-scroll\"><table><thead><tr id=\"roster-head\">" + rosterHeadHtml() + "</tr></thead><tbody id=\"roster-rows\">" + rosterRowHtml(rows) + "</tbody></table></div><p id=\"roster-empty\" class=\"roster-empty\"" + emptyHidden + ">" + emptyText + "</p></div><aside class=\"roster-columns" + (columnsOpen ? "" : " is-collapsed") + "\" aria-labelledby=\"roster-columns-title\"><div class=\"roster-columns-head\"><button type=\"button\" class=\"columns-toggle\" id=\"columns-toggle\" aria-expanded=\"" + (columnsOpen ? "true" : "false") + "\" aria-controls=\"roster-column-body\" aria-label=\"" + (columnsOpen ? "Ocultar columnas" : "Mostrar columnas") + "\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 6l6 6-6 6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path></svg></button><p id=\"roster-columns-title\" class=\"roster-columns-title\">Columnas</p></div><div id=\"roster-column-body\"><p class=\"roster-columns-note\">Arrastra el icono para cambiar el orden de la tabla.</p><ul id=\"roster-column-list\">" + columnPickerItemsHtml() + "</ul></div></aside></div></div></section>";
+    var expandLabel = rosterExpanded ? "Reducir" : "Ampliar";
+    var expandTitle = rosterExpanded ? "Reducir formulario" : "Ampliar formulario";
+    return "<section class=\"roster-layout" + (rosterOpen ? " is-open" : "") + (rosterOpen && rosterExpanded ? " is-expanded" : "") + "\"><div class=\"roster-side panel-card\"><div class=\"roster-side-head\"><button type=\"button\" class=\"roster-toggle\" id=\"roster-toggle\" aria-expanded=\"" + (rosterOpen ? "true" : "false") + "\" aria-controls=\"roster-body\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 9l6 6 6-6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path></svg>Agregar jugadora</button><button class=\"btn btn-ghost roster-expand\" type=\"button\" id=\"roster-expand\" aria-expanded=\"" + (rosterExpanded ? "true" : "false") + "\" title=\"" + expandTitle + "\"" + (rosterOpen ? "" : " hidden") + ">" + expandLabel + "</button></div><div id=\"roster-body\"" + (rosterOpen ? "" : " hidden") + "><p>La plantilla pública con fotos no cambia.</p>" + playerForm() + "<div class=\"drop-zone\" id=\"roster-drop\"><p>Suelta el Excel aquí o elige un archivo.</p><div class=\"admin-actions\"><label class=\"btn\" for=\"roster-file\">Elegir Excel</label><a class=\"btn btn-ghost\" href=\"/api/admin/roster/template\">Descargar plantilla</a></div><input id=\"roster-file\" type=\"file\" accept=\".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\" hidden></div></div></div><div class=\"roster-grid panel-card\"><div class=\"roster-toolbar\"><p>Las celdas en rojo repiten el mismo nombre completo y la misma edad.</p><div class=\"roster-toolbar-actions\"><a class=\"btn btn-ghost\" href=\"/api/admin/roster/report\">Generar reporte</a><button class=\"btn btn-danger\" type=\"button\" id=\"bulk-delete\" disabled>Eliminar seleccionadas</button></div></div><div class=\"roster-board\"><div class=\"roster-frame\"><div class=\"roster-scroll\"><table><thead><tr id=\"roster-head\">" + rosterHeadHtml() + "</tr></thead><tbody id=\"roster-rows\">" + rosterRowHtml(rows) + "</tbody></table></div><p id=\"roster-empty\" class=\"roster-empty\"" + emptyHidden + ">" + emptyText + "</p></div><aside class=\"roster-columns" + (columnsOpen ? "" : " is-collapsed") + "\" aria-labelledby=\"roster-columns-title\"><div class=\"roster-columns-head\"><button type=\"button\" class=\"columns-toggle\" id=\"columns-toggle\" aria-expanded=\"" + (columnsOpen ? "true" : "false") + "\" aria-controls=\"roster-column-body\" aria-label=\"" + (columnsOpen ? "Ocultar columnas" : "Mostrar columnas") + "\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M9 6l6 6-6 6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path></svg></button><p id=\"roster-columns-title\" class=\"roster-columns-title\">Columnas</p></div><div id=\"roster-column-body\"><p class=\"roster-columns-note\">Arrastra el icono para cambiar el orden de la tabla.</p><ul id=\"roster-column-list\">" + columnPickerItemsHtml() + "</ul></div></aside></div></div></section>";
   }
 
   function squadSheetButton(sheet) {
@@ -4964,11 +4985,17 @@
     var toggle = event.target.closest("#roster-toggle");
     if (toggle) {
       rosterOpen = !rosterOpen;
-      var layout = document.querySelector(".roster-layout");
+      var layout = document.querySelector(".roster-layout:not(.is-squad)");
       var body = document.getElementById("roster-body");
       if (layout) layout.classList.toggle("is-open", rosterOpen);
       if (body) body.hidden = !rosterOpen;
       toggle.setAttribute("aria-expanded", rosterOpen ? "true" : "false");
+      setRosterExpanded(rosterExpanded);
+      return;
+    }
+    var expandToggle = event.target.closest("#roster-expand");
+    if (expandToggle) {
+      setRosterExpanded(!rosterExpanded);
       return;
     }
     var columnsToggle = event.target.closest("#columns-toggle");
@@ -4979,6 +5006,11 @@
       if (columnsPanel) columnsPanel.classList.toggle("is-collapsed", !columnsOpen);
       columnsToggle.setAttribute("aria-expanded", columnsOpen ? "true" : "false");
       columnsToggle.setAttribute("aria-label", columnsOpen ? "Ocultar columnas" : "Mostrar columnas");
+      return;
+    }
+    var registerPlayer = event.target.closest("[data-register-player]");
+    if (registerPlayer) {
+      openRegisterPlayer(registerPlayer.getAttribute("data-register-player"));
       return;
     }
     var infoPlayer = event.target.closest("[data-info-player]");
@@ -5017,6 +5049,7 @@
         nextPlayer[column[0]] = input ? String(input.value || "").trim() : current[column[0]];
       });
       if (!nextPlayer.name) { setStatus("Escribe el nombre completo."); return; }
+      if (!String(nextPlayer.documentId || "").trim()) { setStatus("Escribe el documento."); return; }
       var age = Number(nextPlayer.age);
       var ageError = playerAgeError(age);
       if (ageError) { setStatus(ageError); return; }
@@ -5194,6 +5227,116 @@
       paintMemberPassPanel();
     }).catch(function () {
       paintMemberPassPanel();
+    });
+  }
+
+  function membersRegisterUrl() {
+    return window.location.origin.replace(/\/$/, "") + "/members.html";
+  }
+
+  function whatsAppPhone(value) {
+    var digits = String(value || "").replace(/\D+/g, "");
+    if (!digits) return "";
+    if (digits.indexOf("57") === 0 && digits.length >= 12) return digits;
+    if (digits.length === 10) return "57" + digits;
+    if (digits.length >= 11) return digits;
+    return "";
+  }
+
+  function formatRegisterExpiry(expiresAt) {
+    var stamp = Number(expiresAt);
+    if (!Number.isFinite(stamp)) return "24 horas";
+    try {
+      return new Date(stamp).toLocaleString("es-CO", {
+        dateStyle: "medium",
+        timeStyle: "short"
+      });
+    } catch (error) {
+      return "24 horas";
+    }
+  }
+
+  function registerWhatsAppMessage(player, password, expiresAt) {
+    var name = String(player && player.name || "jugadora").trim() || "jugadora";
+    var documentId = String(player && player.documentId || "").trim();
+    var first = name.split(/\s+/)[0] || name;
+    return "¡Bienvenida a Guerreras FC!\n\n" +
+      "Hola " + first + ", te damos la bienvenida a la familia Guerreras FC.\n\n" +
+      "Para completar tu registro y el pago, sigue estos pasos:\n" +
+      "1. Entra a: " + membersRegisterUrl() + "\n" +
+      "2. Usuario (documento): " + documentId + "\n" +
+      "3. Contraseña temporal: " + password + "\n\n" +
+      "Esta contraseña es válida por 24 horas (hasta " + formatRegisterExpiry(expiresAt) + "). " +
+      "Al entrar, cámbiala por una propia y completa tu perfil y pago.\n\n" +
+      "¡Nos vemos en la cancha!\n" +
+      "Guerreras FC";
+  }
+
+  function registerDialogStatus(message) {
+    var node = document.getElementById("register-player-status");
+    if (!node) return;
+    node.textContent = message || "";
+  }
+
+  function openRegisterPlayer(playerId) {
+    var player = players.filter(function (item) { return item.id === playerId; })[0];
+    var dialog = document.getElementById("register-player-dialog");
+    if (!player || !dialog) return;
+    if (effectiveStatus(player) !== "pending") {
+      setStatus("Solo las jugadoras en Pendiente se pueden registrar desde aquí.");
+      return;
+    }
+    var documentId = String(player.documentId || "").trim();
+    if (!documentId) {
+      setStatus("Escribe el documento de la jugadora antes de registrarla.");
+      return;
+    }
+    registerDialogStatus("Generando acceso Members…");
+    setStatus("Generando acceso de registro…");
+    api("/api/admin/roster/member-password", "POST", {
+      id: player.id,
+      documentId: documentId,
+      register: true
+    }).then(function (result) {
+      if (!result.ok) {
+        registerDialogStatus("");
+        setStatus(result.data.error || "No se pudo generar el acceso de registro.");
+        return;
+      }
+      var password = result.data.password || "";
+      var expiresAt = Number(result.data.expiresAt) || null;
+      player.documentId = documentId;
+      player.memberAccess = true;
+      player.memberPasswordExpiresAt = expiresAt;
+      player.memberPasswordRevealable = true;
+      player.memberPasswordChangedByMember = false;
+      var nameNode = dialog.querySelector("[data-register-name]");
+      var documentNode = dialog.querySelector("[data-register-document]");
+      var passwordNode = dialog.querySelector("[data-register-password]");
+      var expiresNode = dialog.querySelector("[data-register-expires]");
+      var messageNode = dialog.querySelector("[data-register-message]");
+      var whatsappLink = document.getElementById("open-register-whatsapp");
+      if (nameNode) nameNode.textContent = player.name || "—";
+      if (documentNode) documentNode.textContent = documentId;
+      if (passwordNode) passwordNode.textContent = password || "—";
+      if (expiresNode) expiresNode.textContent = formatRegisterExpiry(expiresAt);
+      var message = registerWhatsAppMessage(player, password, expiresAt);
+      if (messageNode) messageNode.value = message;
+      if (whatsappLink) {
+        var phone = whatsAppPhone(player.phone);
+        whatsappLink.href = phone
+          ? "https://wa.me/" + phone + "?text=" + encodeURIComponent(message)
+          : "https://wa.me/?text=" + encodeURIComponent(message);
+        whatsappLink.title = phone
+          ? "Abrir WhatsApp con el teléfono de la jugadora"
+          : "Abrir WhatsApp para elegir el contacto";
+      }
+      registerDialogStatus("");
+      setStatus("Acceso de registro listo para " + player.name + ".");
+      if (!dialog.open) dialog.showModal();
+    }).catch(function () {
+      registerDialogStatus("");
+      setStatus("No se pudo generar el acceso de registro.");
     });
   }
 
@@ -6137,6 +6280,7 @@
       });
       var addedAgeError = playerAgeError(nextPlayer.age);
       if (!String(nextPlayer.name || "").trim()) { setStatus("Escribe el nombre completo."); return; }
+      if (!String(nextPlayer.documentId || "").trim()) { setStatus("Escribe el documento."); return; }
       if (addedAgeError) { setStatus(addedAgeError); return; }
       for (var r = 0; r < ratingKeys.length; r += 1) {
         var ratingIssue = ratingError(nextPlayer[ratingKeys[r]], columnByKey(ratingKeys[r])[1]);
@@ -6517,7 +6661,7 @@
       infoField("País", "<input name=\"country\" maxlength=\"60\" value=\"" + escapeHtml(item.country || "") + "\">"),
       infoField("Ciudad", "<input name=\"city\" maxlength=\"80\" value=\"" + escapeHtml(item.city || "") + "\">"),
       infoField("Teléfono", "<input name=\"phone\" type=\"tel\" maxlength=\"40\" value=\"" + escapeHtml(item.phone || "") + "\">"),
-      infoField("Documento", "<input name=\"documentId\" type=\"text\" maxlength=\"40\" spellcheck=\"false\" autocomplete=\"off\" value=\"" + escapeHtml(item.documentId || "") + "\">")
+      infoField("<span>Documento<span class=\"field-required\" aria-hidden=\"true\">*</span></span>", "<input name=\"documentId\" type=\"text\" maxlength=\"40\" spellcheck=\"false\" autocomplete=\"off\" required value=\"" + escapeHtml(item.documentId || "") + "\">")
     ].join("");
     var trainingBody = [
       infoField("Sede de entrenamiento", "<select name=\"sede\">" + selectOptions(sedes, item.sede) + "</select>"),
@@ -7418,6 +7562,7 @@
     var form = new FormData(event.target);
     var age = Number(form.get("age"));
     if (!String(form.get("name") || "").trim()) { infoStatus("Escribe el nombre completo."); return; }
+    if (!String(form.get("documentId") || "").trim()) { infoStatus("Escribe el documento."); return; }
     var ageError = playerAgeError(age);
     if (ageError) { infoStatus(ageError); return; }
     for (var i = 0; i < ratingKeys.length; i += 1) {
@@ -7432,7 +7577,11 @@
     button.disabled = true;
     infoStatus("Guardando…");
     saveRoster(players.map(function (item) { return item.id === playerId ? next : item; }), "").then(function (result) {
-      if (!result || !result.ok) { button.disabled = false; infoStatus("No se pudo guardar la jugadora."); return null; }
+      if (!result || !result.ok) {
+        button.disabled = false;
+        infoStatus((result && result.data && result.data.error) || "No se pudo guardar la jugadora.");
+        return null;
+      }
       if (!fresh.length) return [];
       return fresh.reduce(function (chain, photo) {
         return chain.then(function (names) {
@@ -7474,6 +7623,64 @@
     if (!cell) return;
     openNotes(cell.getAttribute("data-open-notes"));
   });
+
+  var registerDialog = document.getElementById("register-player-dialog");
+  var registerMessage = document.querySelector("[data-register-message]");
+  var registerWhatsApp = document.getElementById("open-register-whatsapp");
+  var copyRegisterMessage = document.getElementById("copy-register-message");
+  var closeRegisterPlayer = document.getElementById("close-register-player");
+
+  function syncRegisterWhatsAppHref() {
+    if (!registerWhatsApp || !registerMessage) return;
+    var message = String(registerMessage.value || "");
+    var current = registerWhatsApp.getAttribute("href") || "";
+    var phoneMatch = /wa\.me\/(\d+)/.exec(current);
+    var phone = phoneMatch ? phoneMatch[1] : "";
+    registerWhatsApp.href = phone
+      ? "https://wa.me/" + phone + "?text=" + encodeURIComponent(message)
+      : "https://wa.me/?text=" + encodeURIComponent(message);
+  }
+
+  if (registerMessage) {
+    registerMessage.addEventListener("input", syncRegisterWhatsAppHref);
+  }
+  if (registerWhatsApp) {
+    registerWhatsApp.addEventListener("click", function () {
+      syncRegisterWhatsAppHref();
+    });
+  }
+  if (copyRegisterMessage) {
+    copyRegisterMessage.addEventListener("click", function () {
+      var text = registerMessage ? String(registerMessage.value || "") : "";
+      if (!text) {
+        registerDialogStatus("No hay mensaje para copiar.");
+        return;
+      }
+      function done() {
+        registerDialogStatus("Mensaje copiado. Ya lo puedes pegar en WhatsApp.");
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(function () {
+          registerMessage.focus();
+          registerMessage.select();
+          try { document.execCommand("copy"); done(); } catch (error) {
+            registerDialogStatus("No se pudo copiar el mensaje.");
+          }
+        });
+        return;
+      }
+      registerMessage.focus();
+      registerMessage.select();
+      try { document.execCommand("copy"); done(); } catch (error) {
+        registerDialogStatus("No se pudo copiar el mensaje.");
+      }
+    });
+  }
+  if (closeRegisterPlayer) {
+    closeRegisterPlayer.addEventListener("click", function () {
+      if (registerDialog && registerDialog.open) registerDialog.close();
+    });
+  }
 
   function addPlayer(nextPlayer) {
     var roster = players.filter(function (item) { return item.id !== nextPlayer.id; });
